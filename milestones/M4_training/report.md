@@ -91,7 +91,9 @@ Prompts, tool and handoff schemas and the effective configuration, with SHA-256 
 
 ### 3.4 Voice status
 
-Not built. Steps 15–17 are not started. Srijan's 19 November note selected browser ↔ local LiveKit ↔ direct OpenAI Realtime. A 22 November proposal compares that with a cascaded path (Silero VAD → OpenAI speech-to-text → the existing agents → OpenAI text-to-speech). The cascaded path is estimated at about $0.70–1.30 and 2.5–3.5 working days, against about $1.60–3.70 and 3.5–4.5 days for Realtime, and it reuses both tested agents unchanged. The team has not yet decided. No audio, WER or voice-latency result exists.
+The user selected a **local LiveKit cascade**: Silero VAD → Whisper STT → the existing single_v2/multi agents → TTS → RTC playback. Speech comparisons completed (24 clips, 48 STT calls, 24 TTS calls). Four real synthetic LiveKit sessions started across both architectures: three scripts completed, one timed out, two planned sessions remain unrecorded. Total new conservative cost: **$0.09085540 of the approved $2 cap**.
+
+Voice Steps 15–17 are **partial**, not complete. Human microphone/speaker listening, successful confirmed CRM-write coverage, opt-out sessions, reference-text controls, speaker-audible latency and conversation-minute cost remain pending. Callback IDs/emails were mistranscribed and CRM writes were refused. The batch stopped after a 40-ms synthetic TTS clip caused a timeout; no paid retry was made. See the [voice report and evidence](voice/report.md) for WER, component timings, receiver-boundary latency and post-attempt offline fixes.
 
 ## 4. Reliability changes and historical corrections
 

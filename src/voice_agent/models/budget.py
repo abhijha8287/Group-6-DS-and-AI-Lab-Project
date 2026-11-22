@@ -1,4 +1,4 @@
-"""Offline, conservative cost reservations for a shared text-only budget."""
+"""Offline, conservative cost reservations for a shared text and speech budget."""
 
 from __future__ import annotations
 
@@ -76,14 +76,21 @@ def _usage_cost(usage, model, max_output):
     return (input_price * prompt + output_price * completion) / Decimal(1_000_000)
 
 
+def _metered_price(model):
+    if not isinstance(model, dict) or model.get("billing_unit") not in ("audio_second", "character"):
+        raise BudgetError("Invalid metered model")
+    return _money(model.get("unit_price_usd"))
+
+
 def _limits(batch):
     limits = batch.get("limits")
     if not isinstance(limits, dict):
         raise BudgetError("Missing limits")
+    metered = "max_units_per_request" in limits
     for name, low, high in (("max_requests", 1, 100), ("max_output_tokens", 1, 1200),
-                            ("max_request_bytes", 1, 256000), ("max_retries", 0, 1),
+                            ("max_request_bytes", 1, 700000 if metered else 256000), ("max_retries", 0, 1),
                             ("max_caller_turns", 1, 12), ("max_tool_steps", 1, 8),
-                            ("max_audio_seconds", 0, 0)):
+                            ("max_audio_seconds", 0, 20 if metered else 0)):
         if name not in limits:
             raise BudgetError("Missing limit: " + name)
         _int(limits[name], low, high)
@@ -122,7 +129,7 @@ class CostLedger:
         finally:
             os.close(directory)
 
-    def _load(self):
+    def _load(self, require_target=True):
         try:
             with self.path.open(encoding="utf-8") as handle:
                 data = json.load(handle)
@@ -137,11 +144,12 @@ class CostLedger:
             if any(not isinstance(item, str) or not item for item in ids) or len(set(ids)) != len(ids):
                 raise BudgetError("Invalid batch IDs")
             matches = [batch for batch in batches if batch["id"] == self.batch_id]
-            if len(matches) != 1:
+            if require_target and len(matches) != 1:
                 raise BudgetError("Batch not found")
-            target = matches[0]
-            if target.get("approved") is not True or not isinstance(target.get("approval_reference"), str) or not target["approval_reference"].strip():
+            target = matches[0] if matches else None
+            if require_target and (target.get("approved") is not True or not isinstance(target.get("approval_reference"), str) or not target["approval_reference"].strip()):
                 raise BudgetError("Batch is not approved")
+            groups = {}
             for batch in batches:
                 if batch.get("allocation") not in allocations:
                     raise BudgetError("Unknown allocation")
@@ -150,8 +158,26 @@ class CostLedger:
                     raise BudgetError("Batch ceiling exceeds allocation or credit")
                 if batch.get("model") not in data["models"]:
                     raise BudgetError("Unknown model")
-                _price(data["models"][batch["model"]])
-                _limits(batch)
+                model = data["models"][batch["model"]]
+                limits = _limits(batch)
+                if "billing_unit" in model:
+                    _metered_price(model)
+                    _int(limits.get("max_units_per_request"), 1)
+                    _int(limits.get("max_units_per_batch"), 1)
+                else:
+                    if "max_units_per_request" in limits:
+                        raise BudgetError("Metered limits on text model")
+                    _price(model)
+                group = batch.get("approval_group")
+                if group is not None:
+                    if not isinstance(group, str) or not group:
+                        raise BudgetError("Invalid approval group")
+                    cap = _money(batch["group_max_cost_usd"]) if "group_max_cost_usd" in batch else None
+                    if group in groups and groups[group] != cap:
+                        raise BudgetError("Inconsistent group cap")
+                    groups[group] = cap
+                elif "group_max_cost_usd" in batch:
+                    raise BudgetError("Group cap without group")
                 if not isinstance(batch.get("requests"), list):
                     raise BudgetError("Invalid requests")
             return data, target, credit, allocations
@@ -171,15 +197,21 @@ class CostLedger:
                     raise BudgetError("Invalid request entry")
                 seen.add(request["id"])
                 reservation = _money(request.get("reserve_max_cost_usd"))
-                # Never trust a stored reservation smaller than the full-context price.
-                maximum = _int(request.get("max_output_tokens"), 1, batch["limits"]["max_output_tokens"])
-                required = max_cost_usd(batch["model"], maximum, data["models"])
+                model = data["models"][batch["model"]]
+                metered = "billing_unit" in model
+                if metered:
+                    maximum = _int(request.get("max_units"), 1, batch["limits"]["max_units_per_request"])
+                    required = _metered_price(model) * maximum
+                else:
+                    maximum = _int(request.get("max_output_tokens"), 1, batch["limits"]["max_output_tokens"])
+                    required = max_cost_usd(batch["model"], maximum, data["models"])
                 if reservation < required:
-                    raise BudgetError("Reservation below full-context cost")
+                    raise BudgetError("Reservation below required cost")
                 cost = reservation
                 if request.get("status") == "reconciled":
                     try:
-                        cost = _usage_cost(request.get("usage"), data["models"][batch["model"]], maximum)
+                        cost = (_metered_price(model) * _int(request.get("units"), 0, maximum)
+                                if metered else _usage_cost(request.get("usage"), model, maximum))
                     except BudgetError:
                         held += reservation
                     else:
@@ -192,6 +224,16 @@ class CostLedger:
         data["totals"] = {"recorded_usage_usd": str(recorded), "unreconciled_max_usd": str(held),
                           "remaining_credit_estimate_usd": str(credit - recorded - held)}
         return batch_costs, allocation_costs, recorded + held
+
+    def _check_budget(self, data, batch, credit, allocations, batch_costs, allocation_costs, total, cost):
+        group = batch.get("approval_group")
+        group_cost = sum((batch_costs[b["id"]] for b in data["batches"]
+                          if b.get("approval_group") == group), Decimal(0)) if group is not None else Decimal(0)
+        if (batch_costs[batch["id"]] + cost > _money(batch["max_cost_usd"])
+                or allocation_costs[batch["allocation"]] + cost > allocations[batch["allocation"]]
+                or total + cost > credit
+                or ("group_max_cost_usd" in batch and group_cost + cost > _money(batch["group_max_cost_usd"]))):
+            raise BudgetError("Budget exceeded")
 
     @property
     def limits(self):
@@ -217,10 +259,7 @@ class CostLedger:
             if any(r.get("status") == "pending" for b in data["batches"] for r in b["requests"]):
                 raise BudgetError("Pending request requires reconciliation before further paid calls")
             cost = max_cost_usd(model, max_output_tokens, data["models"])
-            if (batch_costs[batch["id"]] + cost > _money(batch["max_cost_usd"])
-                    or allocation_costs[batch["allocation"]] + cost > allocations[batch["allocation"]]
-                    or total + cost > credit):
-                raise BudgetError("Budget exceeded")
+            self._check_budget(data, batch, credit, allocations, batch_costs, allocation_costs, total, cost)
             request_id = f"{self.batch_id}-{len(batch['requests']) + 1}"
             if any(r["id"] == request_id for r in batch["requests"]):
                 raise BudgetError("Duplicate request ID")
@@ -232,7 +271,38 @@ class CostLedger:
             self._save(data)
             return request_id
 
-    def _finish(self, request_id, usage=None, error_type=None, halt=False):
+    def reserve_metered(self, model: str, units: int, request_bytes: int) -> str:
+        with self._locked():
+            data, batch, credit, allocations = self._load()
+            limits = _limits(batch)
+            if any(b.get("halted", False) is not False for b in data["batches"]):
+                raise BudgetError("Ledger has a halted batch; billing review is required")
+            if model != batch["model"]:
+                raise BudgetError("Model not permitted")
+            price = _metered_price(data["models"][model])
+            _int(units, 1, limits["max_units_per_request"])
+            _int(request_bytes, 1, limits["max_request_bytes"])
+            if len(batch["requests"]) >= limits["max_requests"]:
+                raise BudgetError("Request count exceeded")
+            batch_costs, allocation_costs, total = self._totals(data, credit)
+            if any(r.get("status") == "pending" for b in data["batches"] for r in b["requests"]):
+                raise BudgetError("Pending request requires reconciliation before further paid calls")
+            if sum(r["max_units"] for r in batch["requests"]) + units > limits["max_units_per_batch"]:
+                raise BudgetError("Batch unit limit exceeded")
+            cost = price * units
+            self._check_budget(data, batch, credit, allocations, batch_costs, allocation_costs, total, cost)
+            request_id = f"{self.batch_id}-{len(batch['requests']) + 1}"
+            if any(r["id"] == request_id for r in batch["requests"]):
+                raise BudgetError("Duplicate request ID")
+            batch["requests"].append({"id": request_id, "model": model,
+                                      "timestamp": datetime.now(timezone.utc).isoformat(),
+                                      "max_units": units, "request_bytes": request_bytes,
+                                      "reserve_max_cost_usd": str(cost), "status": "pending"})
+            self._totals(data, credit)
+            self._save(data)
+            return request_id
+
+    def _finish(self, request_id, usage=None, error_type=None, halt=False, metered=False):
         with self._locked():
             data, batch, credit, _ = self._load()
             self._totals(data, credit)
@@ -247,18 +317,25 @@ class CostLedger:
                     batch.update(halted=True, halt_reason=error_type)
             else:
                 try:
-                    _usage_cost(usage, data["models"][batch["model"]], request["max_output_tokens"])
-                except BudgetError as exc:
+                    if metered:
+                        _metered_price(data["models"][batch["model"]])
+                        _int(usage, 0, request.get("max_units"))
+                    else:
+                        _usage_cost(usage, data["models"][batch["model"]], request["max_output_tokens"])
+                except (BudgetError, KeyError) as exc:
                     request.update(status="failed", error_type="invalid_usage")
                     batch.update(halted=True, halt_reason="invalid_usage")
                     error = exc
                 else:
-                    request.update(status="reconciled", usage={"prompt_tokens": usage["prompt_tokens"],
-                                                               "completion_tokens": usage["completion_tokens"]})
+                    if metered:
+                        request.update(status="reconciled", units=usage)
+                    else:
+                        request.update(status="reconciled", usage={"prompt_tokens": usage["prompt_tokens"],
+                                                                   "completion_tokens": usage["completion_tokens"]})
             self._totals(data, credit)
             self._save(data)
             if error:
-                raise error
+                raise BudgetError("Invalid usage") from error
 
     def halt(self, reason: str) -> None:
         if not isinstance(reason, str) or not reason or len(reason) > 100 or not all(c.isalnum() or c in "_-" for c in reason):
@@ -271,6 +348,9 @@ class CostLedger:
 
     def reconcile(self, request_id: str, usage: dict) -> None:
         self._finish(request_id, usage=usage)
+
+    def reconcile_metered(self, request_id: str, units: int) -> None:
+        self._finish(request_id, usage=units, metered=True)
 
     def fail(self, request_id: str, error_type: str, *, halt: bool = False) -> None:
         if not isinstance(error_type, str) or not error_type or len(error_type) > 100 or not all(c.isalnum() or c in "_-" for c in error_type):

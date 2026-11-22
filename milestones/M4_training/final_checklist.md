@@ -20,7 +20,7 @@ Verified on the local working tree, Python 3.15.2, macOS arm64. Default verifica
 
 ## Missing items (blockers for a complete M4)
 
-- [ ] Voice Steps 15–17: team must choose cascaded vs Realtime; nothing built.
+- [ ] Voice Steps 15–17: cascade implemented, speech comparisons recorded, four real synthetic LiveKit sessions started (three complete, one timeout). Human listening, CRM/opt-out coverage and remaining measurements are pending; see [voice report](voice/report.md).
 - [ ] Held-out Steps 18–19: needs ≥10 independently authored cases; 0 exist.
 - [ ] Human review of judge labels (false-success flags, top-5 safety flags, M3 adjudications) and policy/relevance annotations.
 - [ ] Contributions and initials from Sarwar and Omkar; Abhishek's initials and hours.
