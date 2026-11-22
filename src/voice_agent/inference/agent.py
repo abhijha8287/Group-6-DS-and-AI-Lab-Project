@@ -178,7 +178,6 @@ class SingleAgent:
         if self.guards:
             self.name = "single_agent_v2"
         self.guard = ProvenanceGuard() if self.guards else None
-        self.write_succeeded_in_call = False  # any successful write so far in this call
         self.messages = [{"role": "system", "content": PROMPTS[prompt_version](business_name, rules, snapshot_at)}]
         self.usage = {"input_tokens": 0, "output_tokens": 0, "llm_calls": 0, "latency_s": 0.0}
 
@@ -205,15 +204,17 @@ class SingleAgent:
             text = THINK.sub("", out.content or "").strip()
             if not out.tool_calls:
                 text = text or "Sorry, could you repeat that?"
-                check = (output_check(text, confirmed_at_start, wrote, write_ok or self.write_succeeded_in_call)
+                check = (output_check(text, confirmed_at_start, wrote, write_ok)
                          if self.guards else None)
                 if check and not nudged:
                     nudged = True
                     trace.append({"type": "guard", "code": check[0], "discarded_agent_text": text})
                     self.messages.append({"role": "system", "content": check[1]})  # draft not kept
                     continue
-                if check:  # second violation in one turn: keep it visible to scoring, never hide it
-                    trace.append({"type": "guard", "code": check[0] + "_unresolved"})
+                if check:
+                    trace.append({"type": "guard", "code": check[0] + "_unresolved",
+                                  "discarded_agent_text": text})
+                    text = "Sorry, I could not complete that. A team member will need to help."
                 self.messages.append({"role": "assistant", "content": text})
                 return text
             if tool_steps + len(out.tool_calls) > max_steps:
@@ -227,7 +228,6 @@ class SingleAgent:
                     result = run_tool(sandbox, self.guard, call["name"], call["arguments"], trace)
                     wrote = wrote or call["name"] in WRITE_TOOLS
                     write_ok = write_ok or (call["name"] in WRITE_TOOLS and result.get("success") is True)
-                    self.write_succeeded_in_call = self.write_succeeded_in_call or write_ok
                 else:
                     result = sandbox.execute(call["name"], call["arguments"])
                     trace.append({"type": "tool", "name": call["name"], "arguments": call["arguments"],

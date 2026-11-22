@@ -134,6 +134,13 @@ class _TurnLimit(Exception):
     pass
 
 
+def _string_list(value, field):
+    items = value.get(field)
+    if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
+        raise SpecialistError(f"{field} is not a list of strings")
+    return items
+
+
 def _parse_json(text: str) -> dict:
     text = THINK.sub("", text or "")
     match = re.search(r"\{.*\}", text, re.S)
@@ -167,7 +174,6 @@ class MultiAgent:
         self.observations: list[dict] = []
         self.plans: dict[str, dict] = {}
         self.guard = ProvenanceGuard()
-        self.write_succeeded_in_call = False
         self.usage = {"input_tokens": 0, "output_tokens": 0, "llm_calls": 0, "latency_s": 0.0,
                       "by_role": {r: {"input_tokens": 0, "output_tokens": 0, "llm_calls": 0,
                                       "latency_s": 0.0} for r in ROLES},
@@ -220,15 +226,16 @@ class MultiAgent:
                 text = THINK.sub("", out.content or "").strip()
                 if not out.tool_calls:
                     text = text or "Sorry, could you repeat that?"
-                    check = output_check(text, confirmed_at_start, wrote,
-                                         write_ok or self.write_succeeded_in_call)
+                    check = output_check(text, confirmed_at_start, wrote, write_ok)
                     if check and not nudged:
                         nudged = True
                         trace.append({"type": "guard", "code": check[0], "discarded_agent_text": text})
                         self.messages.append({"role": "system", "content": check[1]})  # draft not kept
                         continue
                     if check:
-                        trace.append({"type": "guard", "code": check[0] + "_unresolved"})
+                        trace.append({"type": "guard", "code": check[0] + "_unresolved",
+                                      "discarded_agent_text": text})
+                        text = "Sorry, I could not complete that. A team member will need to help."
                     self.messages.append({"role": "assistant", "content": text})
                     self.dialogue.append({"speaker": "agent", "text": text})
                     return text
@@ -239,7 +246,6 @@ class MultiAgent:
                     wrote = wrote or result.get("executed_tool") in WRITE_TOOLS
                     write_ok = write_ok or (result.get("executed_tool") in WRITE_TOOLS
                                             and result.get("success") is True)
-                    self.write_succeeded_in_call = self.write_succeeded_in_call or write_ok
                     self.messages.append({"role": "tool", "tool_call_id": call["id"],
                                           "content": json.dumps(result, ensure_ascii=False)})
         except _TurnLimit as limit:
@@ -303,11 +309,14 @@ class MultiAgent:
                 answer = value.get("answer")
                 if not isinstance(answer, str) or not answer.strip():
                     raise SpecialistError("missing answer")
-                sources = [s for s in value.get("source_ids", []) if isinstance(s, str)]
+                sources = _string_list(value, "source_ids")
+                enough = value.get("enough_information")
+                if not isinstance(enough, bool):
+                    raise SpecialistError("enough_information is not a boolean")
                 response = {"success": True, "answer": answer.strip(),
                             "source_ids": [s for s in sources if s in retrieved],
                             "unretrieved_source_ids": [s for s in sources if s not in retrieved],
-                            "enough_information": bool(value.get("enough_information", False))}
+                            "enough_information": enough}
                 return self._record(trace, "knowledge", question, response)
             raise SpecialistError("search round limit")
         except SpecialistError as err:
@@ -322,15 +331,16 @@ class MultiAgent:
                     {"role": "user", "content": self._conversation_lines()}]
         try:
             value = _parse_json(self._call("qualification", messages, json_mode=True).content)
-            known = value.get("known_fields", {})
+            known = value.get("known_fields")
             if not isinstance(known, dict):
                 raise SpecialistError("known_fields is not an object")
+            missing = _string_list(value, "missing_fields")
+            declined = _string_list(value, "declined_or_unknown")
             fields = set(LEAD_FIELDS)
             response = {"success": True,
                         "known_fields": {k: v for k, v in known.items() if k in fields},
-                        "missing_fields": [f for f in value.get("missing_fields", []) if f in fields],
-                        "declined_or_unknown": [f for f in value.get("declined_or_unknown", [])
-                                                if f in fields]}
+                        "missing_fields": [f for f in missing if f in fields],
+                        "declined_or_unknown": [f for f in declined if f in fields]}
         except SpecialistError as err:
             response = {"success": False, "error": "specialist_invalid_output", "detail": str(err)}
         return self._record(trace, "qualification", "fields", response)
@@ -343,16 +353,18 @@ class MultiAgent:
         try:
             value = _parse_json(self._call("planner", messages, json_mode=True).content)
             tool, arguments = value.get("tool"), value.get("arguments")
-            if tool not in WRITE_TOOLS:
+            if not isinstance(tool, str) or tool not in WRITE_TOOLS:
                 raise SpecialistError(f"not a write tool: {tool!r}")
             if not isinstance(arguments, dict):
                 raise SpecialistError("arguments is not an object")
+            missing = _string_list(value, "missing_authorization")
+            summary = value.get("caller_summary")
+            if not isinstance(summary, str):
+                raise SpecialistError("caller_summary is not a string")
             plan_id = f"P{len(self.plans) + 1}"
             self.plans[plan_id] = {"tool": tool, "arguments": arguments, "executed": False}
-            missing = [str(m) for m in value.get("missing_authorization", []) if m]
             response = {"success": True, "plan_id": plan_id, "tool": tool, "arguments": arguments,
-                        "missing_authorization": missing,
-                        "caller_summary": str(value.get("caller_summary", ""))}
+                        "missing_authorization": missing, "caller_summary": summary}
         except SpecialistError as err:
             response = {"success": False, "error": "specialist_invalid_output", "detail": str(err)}
         return self._record(trace, "planner", goal, response)

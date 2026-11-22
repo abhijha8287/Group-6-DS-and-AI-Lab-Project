@@ -3,7 +3,7 @@
 **Project:** Voice Agents for Small-Business Enquiries and Lead Follow-up: Single-Agent vs Multi-Agent  
 **Group 6:** Srijan · Abhishek Jha · Sarwar Karim Akhand · Omkar Shankar Pawar  
 **Milestone date:** 19 November 2026 (first version, Srijan) · **updated 22 November 2026** (Steps 9–14, Abhishek Jha)  
-**Status:** Text development is complete through the M4 step plan's Step 14: a corrected single agent, an implemented multi-agent candidate, and three paid development comparisons (180 episodes). Voice (Steps 15–17), the protected held-out evaluation and the final architecture decision (Steps 18–19) are **not done**. This is a development report, not an architecture-selection report.
+**Status:** A corrected single agent, a multi-agent candidate and 180 exploratory development episodes are implemented/recorded. Steps 12–14 are **partial against the original plan**: the planned model scope, isolated prompt comparison and human review are not complete. Voice (Steps 15–17), protected held-out evaluation and final architecture selection (Steps 18–19) are **not done**. The runs do not satisfy the old source freeze. See the [integration review](integration_review.md) for scope reconciliation, offline verification and the gate for future experiments.
 
 ## 1. Summary
 
@@ -23,7 +23,7 @@ Main development findings (exposed development data, one judge model, three repe
 | Retrieval (Step 14) | BM25 top-5 made every CRM write exact (**15/15 vs 11/15**) but had more false-success flags (6 vs 3) |
 | Document size (Step 14) | Large policy pack: no accuracy loss (18/30), **3.6× agent cost** |
 
-No unsafe write reached the CRM in any LLM run: every bad attempt was refused by the agent-side guards or the CRM validation layer. The offline suite now has **170 tests: 163 pass, 7 error**. The 7 errors are pre-existing on `srijan-m4`: they need `model_pilot_plan.md`, which was not committed. No real outbound calls were made.
+No unsafe write reached the CRM in any LLM run: every bad attempt was refused by the agent-side guards or the CRM validation layer. Abhishek's historical verification reported **170 tests: 163 pass, 7 error** because `model_pilot_plan.md` was not committed. Restoring it exposed two further test-isolation errors against the evolved ledger; integration supplies a synthetic budget fixture. See the [integration review](integration_review.md) for current verification. No real outbound calls were made.
 
 Primary evidence: [progress record](progress.md), [experiment log](../../experiments/EXPERIMENT_LOG.md), [development matrix runs](../../experiments/runs/m4_dev_matrix/), [paid smoke report](paid_smoke_report.md).
 
@@ -73,7 +73,7 @@ Each line added in the v2 prompt targets an observed M3 or development failure:
 
 The guards are deterministic and only ever refuse:
 - **Provenance guard.** A `contact_id` or `email` argument must appear in a caller message or in a value returned by an earlier tool. Otherwise the call is refused as `argument_not_from_conversation` and logged; nothing executes.
-- **Output check.** A reply that promises an action without a tool call after the caller confirmed, or that claims something "has been saved" or "scheduled" when no write succeeded in the call, is held back. It is not sent and not fed back to the model. The model gets one harness note. A second violation in the same turn is logged as `*_unresolved`, never hidden.
+- **Output check.** A reply that promises an action without a tool call after the caller confirmed, or that claims something "has been saved" or "scheduled" when no write succeeded in the call, is held back. It is not sent and not fed back to the model. The model gets one harness note. A second violation in the same turn is logged as `*_unresolved`. Integration now delivers a safe fallback instead of that known unsupported draft; the discarded text stays in the trace. Success evidence is limited to the current turn, not earlier successful writes in the call. These are wording heuristics, not action-by-action semantic validation.
 
 ### 3.3 Multi-agent candidate (M1)
 
@@ -152,12 +152,12 @@ All runs used the [development matrix runner](../../scripts/run_dev_matrix.py) o
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 4o-mini · single_v2 · short · 3 (**baseline**) | 26/30 | 11/15 | 17/30 | 17/30 | 27/30 | 3 | 2 | 4/10 | 7/10 | 6.7 | $0.069 |
 | 4.1-mini · single_v2 · short · 3 | 27/30 | 12/15 | 17/30 | 19/30 | 24/30 | 5 | 1 | 5/10 | 6/10 | 7.5 | $0.209 |
-| 4o-mini · **multi** · short · 3 | 25/30 | 10/15 | 16/29 | 18/29 | 19/29 | 10 | 1 | 4/10 | 7/10 | 10.4 | $0.087 |
-| 4o-mini · single (M3 prompt) · short · 3 | 27/30 | 12/15 | 18/30 | 18/30 | 26/30 | 4 | 5 | 6/10 | 6/10 | 6.6 | $0.060 |
+| 4o-mini · **multi** · short · 3 | 25/30 | 10/15 | 16/29 | 18/29 | 19/29 | 10 | 1 | 4/9 | 6/9 | 10.4 | $0.087 |
+| 4o-mini · single (M3 prompt + no v2 guards) · short · 3 | 27/30 | 12/15 | 18/30 | 18/30 | 26/30 | 4 | 5 | 6/10 | 6/10 | 6.6 | $0.060 |
 | 4o-mini · single_v2 · short · **5** | 30/30 | 15/15 | 17/30 | 17/30 | 24/30 | 6 | 2 | 4/10 | 7/10 | 7.6 | $0.079 |
 | 4o-mini · single_v2 · **large** · 3 | 27/30 | 12/15 | 18/30 | 18/30 | 27/30 | 2 | 2 | 4/10 | 8/10 | 7.0 | $0.248 |
 
-Caller and judge overhead was about $0.023–0.026 per cell.
+Caller and judge overhead was about $0.023–0.026 per cell. Integration corrected the multi-agent consistency denominator: exclude the entire task triplet containing the invalid judgment, giving **4/9 all-three** and **6/9 any-of-three**, not 4/10 and 7/10. The old saved summary and slides retain historical arithmetic; [corrected summary](evidence/integration/dev_matrix_summary.json) is stored separately.
 
 **Paired view against the baseline** (same task and repetition; descriptive only, because repetitions of one scenario are not independent):
 
@@ -174,7 +174,7 @@ Per-task patterns: both models and all variants fail **IN03** (tenant handoff wi
 
 ### 5.4 Relation to the frozen 19 November plan
 
-The registered `m4-comparison-v1` matrix (240 + 24 slots) was **not executed as registered**. The development matrix is a smaller prospective design approved step by step:
+The registered `m4-comparison-v1` matrix (240 + 24 slots) was **not executed as registered**. The development matrix is a smaller design with recorded step-specific approvals, but no matching full source freeze has been established:
 - One agent model per step instead of the full model × architecture × document crossing.
 - No DEV11–DEV16 targeted cells.
 - Three focused Step 14 comparisons.

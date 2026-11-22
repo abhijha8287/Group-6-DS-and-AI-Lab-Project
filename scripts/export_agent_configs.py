@@ -104,8 +104,8 @@ def main():
             "single_v2": {"class": "SingleAgent", "prompt": "single_agent_v2_prompt.txt",
                           "guards": ["provenance: contact_id/email must come from the caller or a tool result",
                                      "promised action without a tool call, or a success claim with no "
-                                     "successful write in the call: draft held back, one corrective nudge "
-                                     "per turn; a repeat is logged as *_unresolved"],
+                                     "successful write in the current turn: draft held back, one corrective nudge "
+                                     "per turn; a repeat is logged as *_unresolved and replaced with a safe fallback"],
                           "tools": "single_agent_tools.json"},
             "multi": {"class": "MultiAgent",
                       "prompts": [f"multi_agent_{r}_prompt.txt" for r in ma.ROLES],

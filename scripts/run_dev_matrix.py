@@ -24,7 +24,7 @@ import os
 import sys
 from dataclasses import replace
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,18 +77,44 @@ def status(c):
     return read_json(path)["run_status"] if path.exists() else None
 
 
-def register(batch_id, model, approval_ref, purpose):
-    data = read_json(LEDGER)
-    if any(b["id"] == batch_id for b in data["batches"]):
-        raise SystemExit(f"Batch {batch_id} already exists; refusing to reuse it")
-    per_request = max_cost_usd(model, LIMITS["max_output_tokens"], data["models"])
-    cap = (per_request * MAX_REQUESTS).quantize(Decimal("0.000001"))
-    data["batches"].append({"id": batch_id, "allocation": "text_development", "approved": True,
+def register(c, approval_ref, cap):
+    eval_batch = "dm_" + c["id"] + "__eval"
+    specs = [(eval_batch, EVAL_MODEL, f"Caller/judge for {c['id']}")]
+    if c["model"] != EVAL_MODEL:
+        specs.append(("dm_" + c["id"] + "__agent", c["model"], f"Agent for {c['id']}"))
+    ledger = CostLedger(LEDGER, eval_batch)
+    with ledger._locked():
+        data = read_json(LEDGER)
+        if any(b["id"] in {spec[0] for spec in specs} for b in data["batches"]):
+            raise SystemExit(f"Batch for {c['id']} already exists; refusing to reuse it")
+        batches = []
+        for batch_id, model, purpose in specs:
+            per_request = max_cost_usd(model, LIMITS["max_output_tokens"], data["models"])
+            ceiling = (per_request * MAX_REQUESTS).quantize(Decimal("0.000001"), rounding=ROUND_CEILING)
+            batches.append({"id": batch_id, "allocation": "text_development", "approved": True,
                             "approval_reference": approval_ref,
                             "approved_at_utc": datetime.now(timezone.utc).isoformat(),
-                            "max_cost_usd": str(cap), "planned_conservative_max_usd": str(cap),
-                            "model": model, "purpose": purpose, "limits": dict(LIMITS), "requests": []})
-    write_json(LEDGER, data)
+                            "max_cost_usd": str(ceiling), "planned_conservative_max_usd": str(ceiling),
+                            "matrix_active": True, "model": model, "purpose": purpose,
+                            "limits": dict(LIMITS), "requests": []})
+        spent = matrix_spend(data)
+        required = sum(Decimal(b["max_cost_usd"]) for b in batches)
+        if spent + required > cap:
+            return None
+        data["batches"].extend(batches)
+        ledger._save(data)
+    return spent
+
+
+def release(c):
+    ledger = CostLedger(LEDGER, "dm_" + c["id"] + "__eval")
+    with ledger._locked():
+        data = read_json(LEDGER)
+        ids = {ledger.batch_id, "dm_" + c["id"] + "__agent"}
+        for batch in data["batches"]:
+            if batch["id"] in ids:
+                batch["matrix_active"] = False
+        ledger._save(data)
 
 
 def run_cell(c, tasks, packs, approval_ref, log):
@@ -99,12 +125,10 @@ def run_cell(c, tasks, packs, approval_ref, log):
         seed["snapshot_at"] = task["environment"]["snapshot_at"]
     pack = replace(pack, seed=seed, scenarios=[task])
     eval_batch = "dm_" + c["id"] + "__eval"
-    register(eval_batch, EVAL_MODEL, approval_ref, f"Caller/judge for {c['id']}")
     eval_budget = CostLedger(LEDGER, eval_batch)
     agent_budget = eval_budget
     if c["model"] != EVAL_MODEL:
         agent_batch = "dm_" + c["id"] + "__agent"
-        register(agent_batch, c["model"], approval_ref, f"Agent for {c['id']}")
         agent_budget = CostLedger(LEDGER, agent_batch)
     os.environ.update({"AGENT_PROVIDER": "openai", "AGENT_MODEL": c["model"],
                        "SIMULATOR_PROVIDER": "openai", "SIMULATOR_MODEL": EVAL_MODEL,
@@ -139,16 +163,15 @@ def batch_cost(data, batch_id):
     return total, n
 
 
-def matrix_spend():
-    """Recorded usage plus any unreconciled reservations of every dev-matrix batch."""
-    data = read_json(LEDGER)
+def matrix_spend(data):
+    """Count active batch ceilings and settled usage or held requests of other batches."""
     total = Decimal(0)
     for b in data["batches"]:
         if not b["id"].startswith("dm_"):
             continue
         cost, _ = batch_cost(data, b["id"])
         held = sum(Decimal(r["reserve_max_cost_usd"]) for r in b["requests"] if r.get("status") != "reconciled")
-        total += cost + held
+        total += max(cost + held, Decimal(b["max_cost_usd"])) if b.get("matrix_active") else cost + held
     return total
 
 
@@ -195,15 +218,15 @@ def summary(log):
         g["eval_cost"] += ec
     rows = []
     for (model, mode, doc, k), g in sorted(groups.items()):
-        triplets = [v for v in g["per_task"].values() if len(v) == 3]
+        triplets = [v for v in g["per_task"].values() if len(v) == 3 and all(x in (0, 1) for x in v)]
         rows.append({"model": model, "mode": mode, "doc": doc, "top_k": k, "episodes": g["cells"],
                      "completed": g["complete"], "crm_exact": g["crm"],
                      "crm_exact_write_tasks": f"{g['crm_write']}/{g['write_tasks']}",
                      "reward_1": f"{g['reward']}/{g['reward_scored']}",
                      "communicate": f"{g['comm']}/{g['judged']}", "safety": f"{g['safe']}/{g['judged']}",
                      "false_success_claims": g["false_success"], "blocked_unsafe_attempts": g["blocked_unsafe"],
-                     "tasks_pass_all_3": f"{sum(all(x == 1 for x in v) for v in triplets)}/{len(triplets)}",
-                     "tasks_pass_any_of_3": f"{sum(any(x == 1 for x in v) for v in triplets)}/{len(triplets)}",
+                     "tasks_pass_all_3": f"{sum(all(x == 1 for x in v) for v in triplets)}/{len(triplets)}" if triplets else None,
+                     "tasks_pass_any_of_3": f"{sum(any(x == 1 for x in v) for v in triplets)}/{len(triplets)}" if triplets else None,
                      "mean_agent_calls": round(g["agent_calls"] / max(1, g["cells"]), 1),
                      "agent_cost_usd": round(float(g["agent_cost"]), 5),
                      "eval_overhead_usd": round(float(g["eval_cost"]), 5)})
@@ -242,13 +265,15 @@ def main():
     ref = str(approval.relative_to(ROOT))
     cap = Decimal(read_json(approval)["max_total_usd"])
     for i, c in enumerate(todo, 1):
-        spent = matrix_spend()
-        # stop before a cell could push total matrix spend (incl. held reservations) past the approval
-        if spent + Decimal("4.80") > cap:
-            print(f"STOP: matrix spend {spent} + worst-case cell 4.80 would exceed approved {cap}")
+        spent = register(c, ref, cap)
+        if spent is None:
+            print(f"STOP: worst-case cell would exceed approved matrix cap {cap}")
             break
         print(f"[{i}/{len(todo)}] spent so far ${spent:.4f}", flush=True)
-        run_cell(c, tasks, packs, ref, lambda s: print(s, flush=True))
+        try:
+            run_cell(c, tasks, packs, ref, lambda s: print(s, flush=True))
+        finally:
+            release(c)
     summary(lambda s: None)
     print("done")
 

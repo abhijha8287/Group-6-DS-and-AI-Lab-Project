@@ -26,7 +26,7 @@ Instructors/TAs with access: @PulkitMangal09, @AlapeAniruddha
 | M2: Dataset files | [milestones/M2_dataset](milestones/M2_dataset) | Synthetic data, validators, splits |
 | M3: Architecture report | [milestones/M3_architecture/report.md](milestones/M3_architecture/report.md) | In review |
 | M3: Slides | [milestones/M3_architecture/slides.pdf](milestones/M3_architecture/slides.pdf) | Draft for review meeting |
-| M4: Development report | [milestones/M4_training/report.md](milestones/M4_training/report.md) | Text development done (Steps 1–14); voice and held-out pending |
+| M4: Development report | [milestones/M4_training/report.md](milestones/M4_training/report.md) | Text candidates and exploratory runs recorded; review, voice and held-out pending |
 | M4: Slides | [milestones/M4_training/slides.pdf](milestones/M4_training/slides.pdf) | Draft for review meeting |
 | M5: Evaluation | [milestones/M5_evaluation](milestones/M5_evaluation) | Upcoming |
 | M6: Deployment | [milestones/M6_deployment](milestones/M6_deployment) | Upcoming |
@@ -61,7 +61,7 @@ docs/                architecture, data card, model card, reproducibility
 The M3 text-mode pipeline needs only **Python 3.9+** (standard library; nothing to install).
 
 ```bash
-python3 -m unittest discover -s tests                     # 17 offline tests
+python3 -m unittest discover -s tests                     # offline tests; no paid calls
 python3 scripts/preprocess_m3.py --business solar         # chunks, task views, token report -> data/processed/
 python3 scripts/run_outbound_gate.py                      # outbound gate on all 30 cases
 python3 scripts/run_m3_pipeline.py --mode oracle          # harness check (no LLM)

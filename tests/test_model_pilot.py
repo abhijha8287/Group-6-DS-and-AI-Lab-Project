@@ -26,7 +26,15 @@ class ModelPilotTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name);self.ledger=self.root/"ledger.json"
-        self.ledger.write_bytes((ROOT/"experiments/cost_ledger.json").read_bytes())
+        # Registration tests need a fresh budget, not the project's evolving spend history.
+        self.ledger.write_text(json.dumps({
+            "starting_credit_usd": "20.00",
+            "allocations": {"text_development": "8.00"},
+            "models": {PILOT["OPENAI"]: {
+                "provider": "openai", "input_usd_per_million": "0.15",
+                "output_usd_per_million": "0.60", "max_input_tokens": 128000}},
+            "batches": [],
+        }))
         self.settings=self.root/"settings.json";self.settings.write_text('{}')
         self.value=PILOT["plan"]()
         self.approval=dict(approved=True,group_id=PILOT["GROUP"],settings_sha256=PILOT["sha"](self.settings),
@@ -54,7 +62,7 @@ class ModelPilotTests(unittest.TestCase):
             with self.assertRaises(ValueError):PILOT["register"](self.value,bad)
             PILOT["register"](self.value,self.approval)
             data=json.loads(self.ledger.read_text())
-            self.assertEqual(len(data["batches"]),14)
+            self.assertEqual(len(data["batches"]),12)
             self.assertEqual(data["models"][PILOT["GEMMA"]]["provider"],"openrouter_free")
             with self.assertRaises(ValueError):PILOT["register"](self.value,self.approval)
             gemma_batch=next(b for b in self.value["batches"] if b["model"]==PILOT["GEMMA"])
@@ -62,6 +70,16 @@ class ModelPilotTests(unittest.TestCase):
                 with self.assertRaises(BudgetError):
                     llm._post(llm.OPENAI_URL,{"model":PILOT["GEMMA"],"messages":[],"max_completion_tokens":800,"service_tier":"default","n":1},{},30,budget=CostLedger(self.ledger,gemma_batch["id"]))
                 send.assert_not_called()
+
+    def test_registration_refuses_prior_text_spend_without_mutating_ledger(self):
+        data=json.loads(self.ledger.read_text())
+        data["batches"]=[{"id":"prior-text", "allocation":"text_development", "requests":[]}]
+        self.ledger.write_text(json.dumps(data))
+        before=self.ledger.read_bytes()
+        with patch.dict(self.globals,{"LEDGER":self.ledger,"SETTINGS":self.settings}):
+            with self.assertRaisesRegex(ValueError,"aggregate budget amendment"):
+                PILOT["register"](self.value,self.approval)
+        self.assertEqual(self.ledger.read_bytes(),before)
 
     def test_zero_filled_report_does_not_claim_success_or_latency(self):
         result=PILOT["report"]([])

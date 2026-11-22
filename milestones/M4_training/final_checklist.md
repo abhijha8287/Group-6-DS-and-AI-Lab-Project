@@ -2,6 +2,8 @@
 
 Verified on the local working tree, Python 3.15.2, macOS arm64. Default verification made **no paid calls**.
 
+**Integration update:** The table below is Abhishek's historical check, not the current suite. Integration restores the pilot plan, isolates budget fixtures, fixes review findings and passes **178/178 offline tests** in a fresh standard-library virtual environment. Oracle and outbound checks reproduce. See [integration review](integration_review.md) and [verification evidence](evidence/integration/verification.json). Scope drift is documented, not retrospectively re-frozen; new experimental scope/approval and slide arithmetic updates remain pending.
+
 ## Completed checks
 
 | Check | Result | Evidence |
@@ -23,8 +25,8 @@ Verified on the local working tree, Python 3.15.2, macOS arm64. Default verifica
 - [ ] Human review of judge labels (false-success flags, top-5 safety flags, M3 adjudications) and policy/relevance annotations.
 - [ ] Contributions and initials from Sarwar and Omkar; Abhishek's initials and hours.
 - [ ] Presenter for the slides (one presenter; to be chosen by the team).
-- [ ] Prospective amendment for the comparison freeze (source drift); Srijan's Step 12 pilot to be run or re-frozen; commit `model_pilot_plan.md`.
-- [ ] Clean-environment reproduction not tested (same machine only).
+- [ ] Approve new prospective experiment scope/freeze (old source drift remains). The original `model_pilot_plan.md` is restored; running it requires a new budget amendment and approval, not an automatic continuation.
+- [x] Clean virtual-environment offline reproduction tested without `.env` or installed dependencies; same OS/host family only, not cross-platform.
 - [ ] Transcript/conversation-log format for submission to be confirmed with the TA.
 
 ## Missed targets and known limitations

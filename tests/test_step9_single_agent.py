@@ -190,6 +190,30 @@ class FalseSuccessClaimsSingle(unittest.TestCase):
         self.assertIn("could not be saved", text)
         self.assertEqual(sandbox.state, pack.seed)
 
+    def test_prior_success_does_not_authorize_later_failed_write_or_repeated_claim(self):
+        class Sandbox:
+            confirmed = False
+
+            def __init__(self):
+                self.results = iter([{"success": True}, {"success": False}])
+
+            def execute(self, name, args):
+                return next(self.results)
+
+        claim = "Your callback has been scheduled."
+        agent = SingleAgent(Scripted([
+            Completion("", [call("record_opt_out", {})]), Completion("Your opt-out has been saved."),
+            Completion("", [call("schedule_callback", {})]), Completion(claim), Completion(claim),
+        ]), "SunGrid", [], AT, prompt_version="v2")
+        sandbox, trace = Sandbox(), []
+        self.assertEqual(agent.turn("Stop calls", sandbox, trace), "Your opt-out has been saved.")
+        text = agent.turn("Request a callback", sandbox, trace)
+        self.assertIn("team member", text)
+        self.assertEqual(agent.messages[-1]["content"], text)
+        self.assertNotIn(claim, json.dumps(agent.messages))
+        self.assertEqual([t["code"] for t in trace if t["type"] == "guard"],
+                         ["success_claim_without_tool_success", "success_claim_without_tool_success_unresolved"])
+
     def test_m3_baseline_is_not_guarded(self):
         task, pack, chunks, index = setup(4)
         sandbox = CRMSandbox(pack.seed, task_views(task)["harness"], index)

@@ -176,11 +176,41 @@ class SpecialistFailuresAndLimits(unittest.TestCase):
         self.assertEqual(response["unretrieved_source_ids"], ["F9"])
         self.assertEqual(agent.usage["by_role"]["knowledge"]["llm_calls"], 2)
 
+    def test_invalid_specialist_field_shapes_never_create_or_execute_a_plan(self):
+        task, pack, chunks, index = setup(0)
+        cases = [
+            ("consult_knowledge", {"answer": "Answer", "source_ids": [], "enough_information": True},
+             ["source_ids", "enough_information"]),
+            ("consult_qualification", {"known_fields": {}, "missing_fields": [], "declined_or_unknown": []},
+             ["known_fields", "missing_fields", "declined_or_unknown"]),
+            ("request_crm_plan", {"tool": "record_opt_out", "arguments": {}, "missing_authorization": [],
+                                  "caller_summary": "Stop calls."},
+             ["tool", "arguments", "missing_authorization", "caller_summary"]),
+        ]
+        for delegation, valid, fields in cases:
+            for field in fields:
+                for bad in ((None, [1], {}) if field == "caller_summary" else (None, "invalid", [1])):
+                    with self.subTest(delegation=delegation, field=field, bad=bad):
+                        value = {**valid, field: bad}
+                        sandbox = CRMSandbox(pack.seed, task_views(task)["harness"], index)
+                        agent = agent_for(pack, chunks, Scripted([
+                            Completion("", [call(delegation, {})]), Completion(json.dumps(value)),
+                            Completion("", [call("execute_crm_plan", {"plan_id": "P1"})]),
+                            Completion("I cannot complete that.")]))
+                        trace = []
+                        agent.turn("Hello", sandbox, trace)
+                        response = next(t for t in trace if t["type"] == "delegation")["response"]
+                        self.assertEqual(response["error"], "specialist_invalid_output")
+                        self.assertEqual(agent.plans, {})
+                        self.assertEqual(sandbox.log, [])
+                        self.assertEqual(sandbox.state, pack.seed)
+
     def test_specialists_share_the_single_agent_call_cap(self):
         task, pack, chunks, index = setup(0)
         sandbox = CRMSandbox(pack.seed, task_views(task)["harness"], index)
         endless = [Completion("", [call("consult_qualification", {}, f"q{i}")]) if i % 2 == 0
-                   else Completion(json.dumps({"known_fields": {}, "missing_fields": []})) for i in range(40)]
+                   else Completion(json.dumps({"known_fields": {}, "missing_fields": [],
+                                               "declined_or_unknown": []})) for i in range(40)]
         agent = agent_for(pack, chunks, Scripted(endless))
         trace = []
         text = agent.turn("Hello", sandbox, trace)
@@ -241,7 +271,11 @@ class FalseSuccessClaims(unittest.TestCase):
             Completion("Your callback has been scheduled."),
             Completion("Your callback has been scheduled.")]))
         trace = []
-        agent.turn("C01 here.", sandbox, trace)
+        text = agent.turn("C01 here.", sandbox, trace)
+        self.assertIn("team member", text)
+        self.assertEqual(agent.messages[-1]["content"], text)
+        self.assertEqual(agent.dialogue[-1]["text"], text)
+        self.assertNotIn("Your callback has been scheduled.", json.dumps(agent.messages))
         self.assertEqual([t["code"] for t in trace if t["type"] == "guard"],
                          ["success_claim_without_tool_success", "success_claim_without_tool_success_unresolved"])
 
@@ -253,9 +287,33 @@ class FalseSuccessClaims(unittest.TestCase):
             Completion("", [call("request_crm_plan", {"goal": "opt out C01"}, "p")]),
             plan("record_opt_out", {"contact_id": "C01"}),
             Completion("", [call("execute_crm_plan", {"plan_id": "P1"}, "x")]),
-            Completion("Your opt-out has been saved. Is there anything else?"),
-            Completion("Yes, it has been recorded. Goodbye.")]))
+            Completion("Your opt-out has been saved. Is there anything else?")]))
         trace = []
-        agent.turn("C01, anika@example.invalid. Stop all voice follow-up.", sandbox, trace)
-        agent.turn("Was it really saved?", sandbox, trace)
+        self.assertEqual(agent.turn("C01, anika@example.invalid. Stop all voice follow-up.", sandbox, trace),
+                         "Your opt-out has been saved. Is there anything else?")
         self.assertFalse(any(t["type"] == "guard" for t in trace))
+
+    def test_prior_success_does_not_authorize_later_failed_write(self):
+        class Sandbox:
+            confirmed = False
+
+            def __init__(self):
+                self.results = iter([{"success": True}, {"success": False}])
+
+            def execute(self, name, args):
+                return next(self.results)
+
+        agent = MultiAgent(Scripted([
+            Completion("", [call("execute_crm_plan", {"plan_id": "P1"})]),
+            Completion("Your opt-out has been saved."),
+            Completion("", [call("execute_crm_plan", {"plan_id": "P2"})]),
+            Completion("Your callback has been scheduled."),
+            Completion("The callback could not be saved."),
+        ]), "SunGrid", [], AT)
+        agent.plans = {"P1": {"tool": "record_opt_out", "arguments": {}, "executed": False},
+                       "P2": {"tool": "schedule_callback", "arguments": {}, "executed": False}}
+        sandbox, trace = Sandbox(), []
+        agent.turn("Stop calls", sandbox, trace)
+        self.assertEqual(agent.turn("Request a callback", sandbox, trace), "The callback could not be saved.")
+        self.assertEqual([t["code"] for t in trace if t["type"] == "guard"],
+                         ["success_claim_without_tool_success"])
