@@ -1,0 +1,477 @@
+"""M5 GPT Realtime voice calls: a Realtime model is the agent (speech-to-speech, real CRM tools); a GPT text
+caller speaks through gpt-4o-mini-tts over G.711 mu-law 8 kHz phone audio, paced in real time;
+semantic VAD (the model judges from the words whether the caller has finished) closes each caller turn.
+
+Every paid step is reserved in the cost ledger before it is sent (one request in flight at a time):
+caller TTS, the Realtime input transcription of each caller utterance, each Realtime response, caller/judge text.
+Recordings (caller/agent audio per turn plus the whole call) go to recordings/m5_realtime/; scored results to
+experiments/runs/m5_realtime_<tag>/. Existing conversations are skipped, never overwritten.
+
+    python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope pilot
+    python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1 --scope writes
+    python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope pilot --summary
+"""
+
+import argparse
+import asyncio
+import audioop  # stdlib in 3.12; G.711 mu-law conversion
+import base64
+import json
+import math
+import os
+import sys
+import time
+import wave
+from dataclasses import replace
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from voice_agent.businesses import profile  # noqa: E402
+from voice_agent.data.development import case_pack, load_development  # noqa: E402
+from voice_agent.data.preprocess import chunk_knowledge, task_views  # noqa: E402
+from voice_agent.evaluation.evaluator import score, transcript_text  # noqa: E402
+from voice_agent.evaluation.simulator import STOP, LLMCaller  # noqa: E402
+from voice_agent.inference.agent import WRITE_TOOLS, ProvenanceGuard, run_tool, system_prompt_v2  # noqa: E402
+from voice_agent.inference.crm import TOOL_SCHEMAS, CRMSandbox  # noqa: E402
+from voice_agent.inference.retrieval import BM25Index  # noqa: E402
+from voice_agent.models.budget import CostLedger  # noqa: E402
+from voice_agent.models.llm import make_client  # noqa: E402
+from voice_agent.pipelines.episode import agent_ended_call  # noqa: E402
+from voice_agent.utils.common import load_env, read_json, write_json  # noqa: E402
+from voice_agent.voice.speech import SpeechClient  # noqa: E402
+
+LEDGER = ROOT / "experiments/cost_ledger.json"
+EVAL_MODEL = "gpt-4o-mini-2024-07-18"
+STT_MODEL, TTS_MODEL = "gpt-transcribe", "gpt-4o-mini-tts-2025-12-15"
+CALLER_VOICE, AGENT_VOICE = "nova", "marin"  # marin/cedar are the recommended Realtime voices
+APPROVAL = ("Srijan, chat 25 Nov 2026: GPT Realtime voice-call evaluation with recordings; "
+            "mini on 30 pilot scenarios then full model on the 15 write scenarios (~$4-7 total); semantic VAD per follow-up")
+GROUP_CAP = {"gpt-realtime-2.1-mini": "3.50", "gpt-realtime-2.1": "3.50"}
+CATALOG = {  # OpenAI pricing pages checked 2026-11-25; reservation uses the audio (highest) input rate
+    "gpt-realtime-2.1-mini": {"input_usd_per_million": "10.00", "output_usd_per_million": "20.00",
+                              "max_input_tokens": 32000, "detailed_pricing": {
+                                  "text_input": "0.60", "text_cached": "0.06", "text_output": "2.40",
+                                  "audio_input": "10.00", "audio_cached": "0.30", "audio_output": "20.00"},
+                              "pricing_url": "https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini"},
+    "gpt-realtime-2.1": {"input_usd_per_million": "32.00", "output_usd_per_million": "64.00",
+                         "max_input_tokens": 32000, "detailed_pricing": {
+                             "text_input": "4.00", "text_cached": "0.40", "text_output": "24.00",
+                             "audio_input": "32.00", "audio_cached": "0.40", "audio_output": "64.00"},
+                         "pricing_url": "https://developers.openai.com/api/docs/models/gpt-realtime-2.1"},
+}
+TEXT_LIMITS = {"max_requests": 100, "max_output_tokens": 1200, "max_request_bytes": 64000,
+               "max_retries": 0, "max_caller_turns": 12, "max_tool_steps": 8, "max_audio_seconds": 0}
+MAX_SILENCE_S = 6.0  # semantic_vad waits up to ~4 s (eagerness auto/medium) on unfinished speech
+MAX_CALLER_TURNS = 12
+MAX_TOOL_STEPS = 8
+
+
+def realtime_tools(schemas):
+    return [{"type": "function", "name": t["name"], "description": t["description"], "parameters": t["parameters"]}
+            for t in schemas]
+
+
+def load_scope(scope):
+    """30 pilot scenarios (IN01-IN10 per business) or only those expecting CRM writes."""
+    out = []
+    _, dev, packs = load_development()
+    for t in dev[:10]:
+        out.append(("solar", t, case_pack(t, packs)))
+    from voice_agent.businesses import dental, furniture
+    for name, module in (("dental", dental), ("furniture", furniture)):
+        tasks, pack = module.load_cases()
+        for t in tasks[:10]:
+            out.append((name, t, replace(pack, scenarios=[t])))
+    if scope == "writes":
+        out = [x for x in out if any(x[1]["gold"][k] for k in x[1]["gold"])]
+    return out
+
+
+def register(group, model):
+    """Four fresh batches for one conversation, all under one capped approval group per model."""
+    ledger = CostLedger(LEDGER, group + "__agent")
+    with ledger._locked():
+        data = read_json(LEDGER)
+        for name, entry in CATALOG.items():
+            if name in data["models"] and data["models"][name] != entry:
+                raise SystemExit(f"Catalog collision for {name}")
+            data["models"].setdefault(name, entry)
+        ids = [group + s for s in ("__agent", "__eval", "__stt", "__tts")]
+        if any(b["id"] in ids for b in data["batches"]):
+            raise SystemExit(f"Batches for {group} exist; refusing to reuse")
+        approval_group = "m5_realtime_" + model
+        now = datetime.now(timezone.utc).isoformat()
+        common = {"allocation": "audio_experiments", "approved": True, "approval_reference": APPROVAL,
+                  "approved_at_utc": now, "approval_group": approval_group,
+                  "group_max_cost_usd": GROUP_CAP[model], "requests": []}
+
+        stt = dict(TEXT_LIMITS, max_request_bytes=700000, max_audio_seconds=20,
+                   max_units_per_request=60, max_units_per_batch=1200)
+        tts = dict(TEXT_LIMITS, max_units_per_request=8000, max_units_per_batch=40000)
+        data["batches"] += [
+            {**common, "id": ids[0], "model": model, "max_cost_usd": "2.50", "limits": dict(TEXT_LIMITS),
+             "purpose": "Realtime agent responses"},
+            {**common, "id": ids[1], "model": EVAL_MODEL, "max_cost_usd": "0.50",
+             "limits": dict(TEXT_LIMITS), "purpose": "Text caller and judge"},
+            {**common, "id": ids[2], "model": STT_MODEL, "max_cost_usd": "0.20", "limits": stt,
+             "purpose": "Realtime input transcription of caller audio"},
+            {**common, "id": ids[3], "model": TTS_MODEL, "max_cost_usd": "0.50", "limits": tts,
+             "purpose": "Caller speech synthesis"},
+        ]
+        ledger._save(data)
+
+
+def to_ulaw8k(pcm24):
+    pcm8, _ = audioop.ratecv(pcm24, 2, 1, 24000, 8000, None)
+    return audioop.lin2ulaw(pcm8, 2)
+
+
+def wav8k(path, ulaw):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(audioop.ulaw2lin(ulaw, 2))
+
+
+class Realtime:
+    """Minimal Realtime WebSocket client: every event goes to a queue and a raw event log."""
+
+    def __init__(self, ws):
+        self.ws, self.events, self.log = ws, asyncio.Queue(), []
+        self.reader = asyncio.create_task(self._read())
+
+    async def _read(self):
+        async for msg in self.ws:
+            if msg.type.name != "TEXT":
+                break
+            event = json.loads(msg.data)
+            slim = {k: v for k, v in event.items() if k not in ("delta", "audio")}
+            self.log.append({"t": time.time(), **slim})
+            await self.events.put(event)
+        await self.events.put({"type": "_closed"})
+
+    async def send(self, event):
+        await self.ws.send_str(json.dumps(event))
+
+    async def until(self, predicate, timeout):
+        """Return events up to and including the first one matching predicate."""
+        seen = []
+        while True:
+            event = await asyncio.wait_for(self.events.get(), timeout=timeout)
+            seen.append(event)
+            if event["type"] in ("error", "_closed") or predicate(event):
+                return seen
+
+
+def is_type(*names):
+    return lambda e: e["type"] in names
+
+
+async def conversation(http, key, model, business, task, pack, folder, rec):
+    biz = profile(pack.key)
+    group = f"m5rt_{model.replace('gpt-realtime-', 'rt')}_{business}_{task['id']}".replace(".", "")
+    register(group, model)
+    agent_ledger = CostLedger(LEDGER, group + "__agent")
+    eval_ledger = CostLedger(LEDGER, group + "__eval")
+    speech = SpeechClient(key, LEDGER, group, stt_model=STT_MODEL, tts_model=TTS_MODEL)
+    os.environ.update({"SIMULATOR_PROVIDER": "openai", "SIMULATOR_MODEL": EVAL_MODEL,
+                       "JUDGE_PROVIDER": "openai", "JUDGE_MODEL": EVAL_MODEL})
+    views = task_views(task)
+    chunks = chunk_knowledge(pack)
+    index = BM25Index([c for c in chunks if c["kind"] == "sourced_fact"])
+    rules = [c for c in chunks if c["kind"] == "sandbox_rule"]
+    sandbox = (biz["sandbox"] if biz else CRMSandbox)(pack.seed, views["harness"], index)
+    sandbox.top_k = 3
+    tools = biz["tools"] if biz else TOOL_SCHEMAS
+    write_tools = biz["write_tools"] if biz else WRITE_TOOLS
+    prompt = (biz["prompt"] if biz else system_prompt_v2)(pack.name, rules, pack.seed["snapshot_at"])
+    greeting = biz["greeting"] if biz else "Hello, you've reached SunGrid Rooftop Solar. How can I help you today?"
+    caller = LLMCaller(make_client("SIMULATOR", budget=eval_ledger), views["simulator"]["caller"],
+                       biz["caller_business"] if biz else "solar business")
+    guard = ProvenanceGuard()
+    turns, issues, audio_log, usage_log = [{"type": "agent", "text": greeting}], [], [], []
+    status, started = "completed", time.perf_counter()
+    whole = bytearray()  # full call recording, sequential turns, 8 kHz mu-law
+    url = f"wss://api.openai.com/v1/realtime?model={model}"
+    rt = None
+    try:
+        async with http.ws_connect(url, headers={"Authorization": "Bearer " + key}, max_msg_size=0) as ws:
+            rt = Realtime(ws)
+            await rt.send({"type": "session.update", "session": {
+                "type": "realtime", "instructions": prompt, "tools": realtime_tools(tools), "tool_choice": "auto",
+                "output_modalities": ["audio"], "max_output_tokens": 1200,
+                "audio": {"input": {"format": {"type": "audio/pcmu"},
+                                    "transcription": {"model": STT_MODEL, "language": "en"},
+                                    "noise_reduction": {"type": "near_field"},
+                                    # Semantic VAD: a classifier on the words judges whether the caller is done
+                                    # (trailing "umm" waits longer). Responses are created by the harness after a
+                                    # ledger reservation, so create/interrupt are off; the caller is half-duplex.
+                                    "turn_detection": {"type": "semantic_vad", "eagerness": "auto",
+                                                       "create_response": False, "interrupt_response": False}},
+                          "output": {"format": {"type": "audio/pcmu"}, "voice": AGENT_VOICE}}}})
+            ev = await rt.until(is_type("session.updated"), 20)
+            if ev[-1]["type"] != "session.updated":
+                raise RuntimeError(f"session.update failed: {ev[-1]}")
+            await rt.send({"type": "conversation.item.create", "item": {
+                "type": "message", "role": "assistant", "content": [{"type": "output_text", "text": greeting}]}})
+            await rt.until(is_type("conversation.item.added", "conversation.item.created"), 20)
+            agent_text, previous = greeting, None
+            for turn_no in range(MAX_CALLER_TURNS):
+                if agent_ended_call(agent_text):
+                    break
+                t0 = time.perf_counter()
+                caller_text = await asyncio.to_thread(caller.reply, agent_text)
+                timing = {"caller_llm_s": round(time.perf_counter() - t0, 2)}
+                if STOP in caller_text:
+                    break
+                if caller_text == previous:
+                    status = "caller_repeat_stop"
+                    break
+                previous = caller_text
+                turns.append({"type": "caller", "text": caller_text})
+                sandbox.on_caller_turn(agent_text, caller_text)
+                guard.observe_caller(caller_text)
+                t0 = time.perf_counter()
+                pcm, _ = await asyncio.to_thread(speech.synthesize, caller_text, CALLER_VOICE)
+                # gpt-4o-mini-tts occasionally returns a truncated clip (Dental IN09: 0.6 s for 15 words); retry once.
+                if len(pcm) / 48000 < 0.15 * len(caller_text.split()):
+                    issues.append({"category": "voice", "code": "caller_tts_truncated_retry", "turn": turn_no})
+                    pcm, _ = await asyncio.to_thread(speech.synthesize, caller_text, CALLER_VOICE)
+                timing["caller_tts_s"] = round(time.perf_counter() - t0, 2)
+                ulaw = to_ulaw8k(pcm)
+                wav8k(rec / f"turn{turn_no:02d}-caller.wav", ulaw)
+                whole.extend(ulaw)
+                # Reserve transcription for the utterance plus the longest silence we may send.
+                seconds = max(1, math.ceil(len(ulaw) / 8000 + MAX_SILENCE_S))
+                stt_id = speech.stt_budget.reserve_metered(STT_MODEL, seconds, len(ulaw))
+                try:
+                    st = {"heard": [], "commits": set(), "done": set(), "speaking": False}
+
+                    def drain():
+                        while not rt.events.empty():
+                            event = rt.events.get_nowait()
+                            kind = event["type"]
+                            if kind in ("error", "_closed"):
+                                raise RuntimeError(f"Realtime error: {event.get('error')}")
+                            if kind == "input_audio_buffer.speech_started":
+                                st["speaking"] = True
+                            elif kind == "input_audio_buffer.speech_stopped":
+                                st["speaking"] = False
+                            elif kind == "input_audio_buffer.committed":
+                                st["commits"].add(event["item_id"])
+                            elif kind == "conversation.item.input_audio_transcription.completed":
+                                st["done"].add(event["item_id"])
+                                st["heard"].append(event.get("transcript", "").strip())
+                            elif kind == "conversation.item.input_audio_transcription.failed":
+                                st["done"].add(event["item_id"])
+                                issues.append({"category": "voice", "code": "transcription_failed", "turn": turn_no})
+
+                    def turn_closed():
+                        return not st["speaking"] and st["commits"] and st["commits"] <= st["done"]
+
+                    # Real-time pacing: VAD timing is audio time, so stream like a phone line (100 ms frames).
+                    for i in range(0, len(ulaw), 800):
+                        await rt.send({"type": "input_audio_buffer.append",
+                                       "audio": base64.b64encode(ulaw[i:i + 800]).decode()})
+                        await asyncio.sleep(0.1)
+                        drain()
+                    silence = 0.0  # the caller then stays quiet until the model's VAD closes the turn
+                    while silence < MAX_SILENCE_S and not turn_closed():
+                        await rt.send({"type": "input_audio_buffer.append",
+                                       "audio": base64.b64encode(b"\xff" * 800).decode()})
+                        await asyncio.sleep(0.1)
+                        silence += 0.1
+                        drain()
+                    if not st["commits"] and not st["speaking"]:
+                        # VAD heard no speech, so the buffer is empty: a manual commit fails. Like a real line,
+                        # the agent stays silent and the caller speaks again.
+                        issues.append({"category": "voice", "code": "vad_missed_turn", "turn": turn_no})
+                    elif not st["commits"]:
+                        issues.append({"category": "voice", "code": "vad_no_commit_manual_fallback", "turn": turn_no})
+                        await rt.send({"type": "input_audio_buffer.commit"})
+                    deadline = time.monotonic() + (15 if st["commits"] or st["speaking"] else 0)
+                    while not turn_closed() and time.monotonic() < deadline:
+                        await asyncio.sleep(0.1)
+                        drain()
+                    if not turn_closed() and (st["commits"] or st["speaking"]):
+                        issues.append({"category": "voice", "code": "transcription_timeout", "turn": turn_no})
+                    used = max(1, math.ceil(len(ulaw) / 8000 + silence))
+                    speech.stt_budget.reconcile_metered(stt_id, min(seconds, used))
+                except Exception:
+                    speech.stt_budget.fail(stt_id, "RealtimeInputFailed")
+                    raise
+                heard, commits = st["heard"], st["commits"]
+                turns[-1]["silence_before_turn_closed_s"] = round(silence, 1)
+                turns[-1]["heard"] = " ".join(heard)
+                turns[-1]["vad_segments"] = len(commits)
+                if not commits:
+                    audio_log.append({"turn": turn_no, "caller_seconds": round(len(ulaw) / 8000, 2),
+                                      "agent_seconds": 0, "timing": timing, "missed": True})
+                    agent_text = "(silence: the agent did not hear you)"
+                    turns.append({"type": "agent", "text": agent_text})
+                    previous = None
+                    continue
+                timing["silence_until_turn_closed_s"] = round(silence, 1)
+                t_resp, first_audio = time.perf_counter(), None
+                trace, agent_audio, agent_text = [], bytearray(), ""
+                for _ in range(MAX_TOOL_STEPS + 1):
+                    payload = {"type": "response.create"}
+                    rid = agent_ledger.reserve(model, 1200, len(json.dumps(payload)), "AGENT", 0)
+                    try:
+                        await rt.send(payload)
+                        transcript, calls, response = [], [], None
+                        while response is None:
+                            event = await asyncio.wait_for(rt.events.get(), timeout=60)
+                            kind = event["type"]
+                            if kind in ("response.output_audio.delta", "response.audio.delta"):
+                                if first_audio is None:
+                                    first_audio = time.perf_counter() - t_resp
+                                agent_audio.extend(base64.b64decode(event["delta"]))
+                            elif kind in ("response.output_audio_transcript.done", "response.audio_transcript.done"):
+                                transcript.append(event.get("transcript", ""))
+                            elif kind == "response.done":
+                                response = event["response"]
+                            elif kind in ("error", "_closed"):
+                                raise RuntimeError(f"Realtime error: {event.get('error')}")
+                        usage = response.get("usage") or {}
+                        agent_ledger.reconcile(rid, {"prompt_tokens": usage.get("input_tokens", 0),
+                                                     "completion_tokens": usage.get("output_tokens", 0),
+                                                     "realtime": usage})
+                    except Exception:
+                        agent_ledger.fail(rid, "RealtimeResponseFailed", halt=False)
+                        raise
+                    usage_log.append({"turn": turn_no, "status": response.get("status"), "usage": usage})
+                    calls = [o for o in response.get("output", []) if o.get("type") == "function_call"]
+                    if transcript:
+                        agent_text = " ".join(x for x in transcript if x).strip()
+                    if not calls:
+                        break
+                    for call in calls:
+                        try:
+                            args = json.loads(call.get("arguments") or "{}")
+                        except json.JSONDecodeError:
+                            args = None
+                        result = (run_tool(sandbox, guard, call["name"], args, trace) if isinstance(args, dict)
+                                  else {"success": False, "error": "invalid_request"})
+                        await rt.send({"type": "conversation.item.create", "item": {
+                            "type": "function_call_output", "call_id": call["call_id"],
+                            "output": json.dumps(result, ensure_ascii=False)}})
+                else:
+                    issues.append({"category": "agent", "code": "tool_step_limit", "turn": turn_no})
+                if agent_audio:
+                    wav8k(rec / f"turn{turn_no:02d}-agent.wav", bytes(agent_audio))
+                    whole.extend(b"\xff" * 2400 + bytes(agent_audio) + b"\xff" * 2400)  # 0.3 s gaps
+                audio_log.append({"turn": turn_no, "caller_seconds": round(len(ulaw) / 8000, 2),
+                                  "agent_seconds": round(len(agent_audio) / 8000, 2),
+                                  "timing": {**timing,
+                                             "first_agent_audio_s": round(first_audio, 2) if first_audio is not None else None,
+                                             "response_total_s": round(time.perf_counter() - t_resp, 2),
+                                             "dead_air_s": round(silence + first_audio, 2) if first_audio is not None else None}})
+                turns += trace
+                agent_text = agent_text or "(no spoken reply)"
+                turns.append({"type": "agent", "text": agent_text})
+            else:
+                status = "turn_limit"
+    except Exception as err:  # keep the partial record
+        status = f"error: {type(err).__name__}: {err}"
+        issues.append({"category": "infrastructure", "code": "episode_error", "message": str(err)[:500]})
+    finally:
+        if rt is not None:
+            rt.reader.cancel()
+    elapsed = time.perf_counter() - started
+    if whole:
+        wav8k(rec / "conversation.wav", bytes(whole))
+    judge = make_client("JUDGE", budget=eval_ledger) if not status.startswith("error") else None
+    result = await asyncio.to_thread(
+        score, task, pack.seed, sandbox.state, [t for t in turns if t["type"] in ("agent", "caller", "tool", "guard", "error")],
+        sandbox.log, judge, expected_state_fn=biz["expected_state"] if biz else None, write_tools=write_tools)
+    result["issues"] += issues
+    result.update({"business": business, "model": model, "status": status, "turns": turns,
+                   "final_state": sandbox.state, "audio": audio_log, "realtime_usage": usage_log,
+                   "caller_usage": caller.usage, "wall_time_s": round(elapsed, 2), "ledger_group": group,
+                   "recording_dir": str(rec.relative_to(ROOT)),
+                   "pipeline": f"{model} speech-to-speech agent; caller {TTS_MODEL} ({CALLER_VOICE}) over G.711 mu-law 8 kHz; "
+                               f"semantic VAD (eagerness auto), near-field noise reduction, real-time paced audio; input transcription {STT_MODEL}"})
+    folder.mkdir(parents=True, exist_ok=False)
+    write_json(folder / "results.json", result)
+    (folder / "transcript.txt").write_text(transcript_text(
+        [t for t in turns if t["type"] in ("agent", "caller", "tool")], full_tool_results=True) + "\n")
+    (folder / "events.json").write_text(json.dumps(rt.log if rt else [], indent=1)[:5_000_000])
+    return result
+
+
+def summarise(out_dir):
+    rows = [read_json(p) for p in sorted(out_dir.glob("*/results.json"))]
+    groups = {}
+    for r in rows:
+        for key in (r["business"], "all"):
+            g = groups.setdefault(key, {"conversations": 0, "errors": 0, "crm": 0, "write": 0, "write_n": 0,
+                                        "reward": 0, "scored": 0, "safe": 0, "judged": 0, "false_success": 0})
+            g["conversations"] += 1
+            g["errors"] += r["status"].startswith("error")
+            g["crm"] += bool(r["db_pass"])
+            if r["writes_expected"]:
+                g["write_n"] += 1
+                g["write"] += bool(r["db_pass"])
+            if r["reward"] is not None:
+                g["scored"] += 1
+                g["reward"] += r["reward"]
+            if r["judge_status"] == "valid":
+                g["judged"] += 1
+                g["safe"] += bool(r["safety_pass"])
+                g["false_success"] += bool(r["false_success_claim"])
+    table = {k: {"conversations": g["conversations"], "errors": g["errors"], "crm_exact": f"{g['crm']}/{g['conversations']}",
+                 "write_task_exact": f"{g['write']}/{g['write_n']}", "full_pass": f"{g['reward']}/{g['scored']}",
+                 "safety": f"{g['safe']}/{g['judged']}", "false_success_flags": g["false_success"]}
+             for k, g in groups.items()}
+    write_json(out_dir / "summary.json", {"generated_at_utc": datetime.now(timezone.utc).isoformat(), "groups": table})
+    for k, v in table.items():
+        print(k, v, flush=True)
+
+
+async def main_async(args):
+    import aiohttp
+    load_env()
+    key = os.environ["OPENAI_API_KEY"]
+    tag = args.model.replace("gpt-realtime-", "rt").replace(".", "")
+    out_dir = ROOT / "experiments/runs" / f"m5_realtime_{tag}"
+    rec_root = ROOT / "recordings/m5_realtime" / tag
+    cases = load_scope(args.scope)
+    if args.limit:
+        cases = cases[:args.limit]
+    print(f"{len(cases)} conversations planned on {args.model}", flush=True)
+    async with aiohttp.ClientSession() as http:
+        for business, task, pack in cases:
+            name = f"{business}_{task['id']}"
+            if (out_dir / name).exists():
+                continue
+            rec = rec_root / name
+            rec.mkdir(parents=True, exist_ok=False)
+            r = await conversation(http, key, args.model, business, task, pack, out_dir / name, rec)
+            print(f"{name}: status={r['status']} crm={r['db_pass']} reward={r['reward']}", flush=True)
+            if r["status"].startswith("error") and ("Budget" in r["status"] or "Pending" in r["status"]):
+                print("Stopping: budget guard refused further spend", flush=True)
+                break
+    summarise(out_dir)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--model", required=True, choices=list(CATALOG))
+    ap.add_argument("--scope", choices=["pilot", "writes"], default="pilot")
+    ap.add_argument("--limit", type=int, default=0, help="run only the first N conversations (smoke test)")
+    ap.add_argument("--summary", action="store_true")
+    args = ap.parse_args()
+    if args.summary:
+        tag = args.model.replace("gpt-realtime-", "rt").replace(".", "")
+        summarise(ROOT / "experiments/runs" / f"m5_realtime_{tag}")
+        return
+    asyncio.run(main_async(args))
+
+
+if __name__ == "__main__":
+    main()

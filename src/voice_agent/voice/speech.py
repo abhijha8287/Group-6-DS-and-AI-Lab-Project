@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
 import math
 import time
 import urllib.request
@@ -24,11 +25,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _HTTP = urllib.request.build_opener(_NoRedirect())
 
 
+VOICES = ("alloy", "ash", "coral", "echo", "nova", "sage", "shimmer")
+
+
 class SpeechClient:
-    def __init__(self, api_key, ledger_path, group):
+    def __init__(self, api_key, ledger_path, group, stt_model="whisper-1", tts_model="tts-1"):
         if not api_key:
             raise ValueError("API key required")
         self._key = api_key
+        self.stt_model, self.tts_model = stt_model, tts_model
         self.stt_budget = CostLedger(ledger_path, group + "__stt")
         self.tts_budget = CostLedger(ledger_path, group + "__tts")
 
@@ -80,8 +85,9 @@ class SpeechClient:
         parts = []
         def field(name, value):
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
-        field("model", "whisper-1")
-        field("response_format", "verbose_json")
+        field("model", self.stt_model)
+        # verbose_json is whisper-1 only; newer transcribe models return plain json with "text".
+        field("response_format", "verbose_json" if self.stt_model == "whisper-1" else "json")
         field("language", "en")
         if prompt:
             field("prompt", prompt)
@@ -89,16 +95,32 @@ class SpeechClient:
         parts.append(f"--{boundary}--\r\n".encode())
         seconds = max(1, math.ceil(frames / 16000))
         raw, timing = self._request("transcriptions", b"".join(parts), "multipart/form-data; boundary=" + boundary,
-                                    self.stt_budget, "whisper-1", seconds + 1, seconds, 1_000_000)
+                                    self.stt_budget, self.stt_model, seconds + 1, seconds, 1_000_000)
         return json.loads(raw)["text"], timing
 
-    def synthesize(self, text, voice="alloy"):
-        if not isinstance(text, str) or not text or len(text) > 2000 or voice not in ("alloy", "nova"):
+    def synthesize(self, text, voice="alloy", instructions=None):
+        if not isinstance(text, str) or not text or len(text) > 2000 or voice not in VOICES:
             raise ValueError("Invalid speech text or voice")
+        if instructions is not None and (not self.tts_model.startswith("gpt-4o-mini-tts")
+                                         or not isinstance(instructions, str) or len(instructions) > 500):
+            raise ValueError("Speaking-style instructions need gpt-4o-mini-tts and at most 500 characters")
         units = len(text.encode("utf-8"))
-        body = json.dumps({"model": "tts-1", "voice": voice, "input": text,
-                           "response_format": "pcm"}, ensure_ascii=False).encode("utf-8")
+        payload = {"model": self.tts_model, "voice": voice, "input": text, "response_format": "pcm"}
+        if instructions:
+            payload["instructions"] = instructions
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         pcm, timing = self._request("speech", body, "application/json", self.tts_budget,
-                                    "tts-1", units, units, 12_000_000)
+                                    self.tts_model, units, units, 12_000_000)
         timing["billing_units"] = "utf8_bytes_upper_bound_estimate_not_invoice"
         return pcm, timing
+
+
+def group_models(ledger_path, group):
+    """STT/TTS models recorded on an approved voice group's ledger batches."""
+    # Unregistered groups fall back to the M4 defaults; their budget reservations still fail closed.
+    try:
+        batches = {b["id"]: b for b in json.loads(Path(ledger_path).read_text())["batches"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        batches = {}
+    return {"stt_model": batches.get(group + "__stt", {}).get("model", "whisper-1"),
+            "tts_model": batches.get(group + "__tts", {}).get("model", "tts-1")}

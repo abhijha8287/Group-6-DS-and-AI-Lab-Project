@@ -14,6 +14,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 
+BASE = "http://127.0.0.1:8765"  # local voice server; --port overrides
+
+# Synthetic caller personas: gpt-4o-mini-tts voice plus a speaking-style instruction ("neutral" matches M4).
+PERSONAS = {
+    "neutral": ("nova", None),
+    "indian_english": ("coral", "Speak with a natural Indian English accent at a moderate, conversational pace."),
+    "fast_speller": ("ash", "Speak quickly and casually. Say names, IDs, numbers and email addresses fast, "
+                            "without pausing between characters."),
+    "hesitant_older": ("sage", "Speak slowly like an older caller, with natural hesitations and short pauses "
+                               "in the middle of sentences."),
+}
+
+
 def pcm_wav(pcm, rate):
     out = io.BytesIO()
     with wave.open(out, "wb") as stream:
@@ -24,20 +37,24 @@ def pcm_wav(pcm, rate):
     return out.getvalue()
 
 
-async def run_one(http, speech, group, out, mode, scenario):
+async def run_one(http, speech, group, out, mode, scenario, persona="neutral"):
     from livekit import rtc
     from voice_agent.utils.common import write_json
     # Check the server's approval before either side can spend against a different group.
-    async with http.get("http://127.0.0.1:8765/config") as response:
+    async with http.get(BASE + "/config") as response:
         if response.status != 200 or (await response.json()).get("group") != group:
             raise RuntimeError("Voice server approval group mismatch")
     # Prepare caller speech before the room can start paid agent speech: one ledger request at a time.
     caller_audio = []
-    preparation = {"status": "started", "mode": mode, "scenario": scenario["scenario_id"], "group": group, "calls": []}
+    voice, style = PERSONAS[persona]
+    if style and not speech.tts_model.startswith("gpt-4o-mini-tts"):
+        raise RuntimeError("Styled personas need a gpt-4o-mini-tts group")
+    preparation = {"status": "started", "mode": mode, "scenario": scenario["scenario_id"], "group": group,
+                   "persona": persona, "voice": voice, "instructions": style, "calls": []}
     write_json(out / "preparation.json", preparation)
     try:
         for index, text in enumerate(scenario["caller_lines"]):
-            pcm, timing = await asyncio.to_thread(speech.synthesize, text, "nova")
+            pcm, timing = await asyncio.to_thread(speech.synthesize, text, voice, style)
             (out / f"caller-{index}.wav").write_bytes(pcm_wav(pcm, 24000))
             preparation["calls"].append({"text": text, "timing": timing, "duration_seconds": len(pcm) / 48000})
             write_json(out / "preparation.json", preparation)
@@ -48,8 +65,8 @@ async def run_one(http, speech, group, out, mode, scenario):
         raise
     finally:
         write_json(out / "preparation.json", preparation)
-    headers = {"Origin": "http://127.0.0.1:8765"}
-    async with http.post("http://127.0.0.1:8765/session", json={"mode": mode, "consent": True, "task_id": scenario["source_scenario"]}, headers=headers) as res:
+    headers = {"Origin": BASE}
+    async with http.post(BASE + "/session", json={"mode": mode, "consent": True, "task_id": scenario["source_scenario"]}, headers=headers) as res:
         if res.status != 200:
             raise RuntimeError("Local session creation failed")
         info = await res.json()
@@ -63,7 +80,7 @@ async def run_one(http, speech, group, out, mode, scenario):
     first_response_ns = None
     caller_end_ns = None
     result = {"mode": mode, "scenario": scenario["scenario_id"], "source_scenario": scenario["source_scenario"],
-              "caller": "scripted synthetic nova, not human", "status": "started", "events": [], "latency": [],
+              "persona": persona, "caller": f"scripted synthetic {voice} ({speech.tts_model}), not human", "status": "started", "events": [], "latency": [],
               "boundary": "caller local source queue drain to first nonzero received decoded PCM; not speaker-audible latency",
               "group": group, "human_listening": "pending", "reference_text_control": "not run"}
 
@@ -160,7 +177,7 @@ async def run_one(http, speech, group, out, mode, scenario):
             task.cancel()
         await asyncio.gather(*audio_tasks, return_exceptions=True)
         (out / "received-agent.wav").write_bytes(pcm_wav(bytes(received), 24000))
-        async with http.post("http://127.0.0.1:8765/stop", json={"session_id": info["session_id"]}, headers=headers) as res:
+        async with http.post(BASE + "/stop", json={"session_id": info["session_id"]}, headers=headers) as res:
             result["stop_status"] = res.status
         save()
 
@@ -168,33 +185,41 @@ async def run_one(http, speech, group, out, mode, scenario):
 async def execute(args):
     import aiohttp
     from voice_agent.utils.common import load_env, write_json
-    from voice_agent.voice.speech import SpeechClient
+    from voice_agent.voice.speech import SpeechClient, group_models
     from voice_agent.voice.metrics import latency_summary
     load_env()
-    speech = SpeechClient(os.environ.get("OPENAI_API_KEY"), ROOT / "experiments/cost_ledger.json", args.group)
+    ledger_path = ROOT / "experiments/cost_ledger.json"
+    speech = SpeechClient(os.environ.get("OPENAI_API_KEY"), ledger_path, args.group, **group_models(ledger_path, args.group))
     out = ROOT / "recordings" / args.run_id
     out.mkdir(parents=True, exist_ok=False)
     fixture = json.loads((ROOT / "milestones/M4_training/voice/development.json").read_text())
     results = []
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as http:
-        for scenario in fixture["conversations"]:
-            if scenario["scenario_id"] not in args.scenarios:
-                continue
-            for mode in ("single_v2", "multi"):
-                folder = out / (scenario["scenario_id"] + "-" + mode)
-                folder.mkdir()
-                try:
-                    await run_one(http, speech, args.group, folder, mode, scenario)
-                finally:
-                    result_path = folder / "result.json"
-                    results.append(json.loads(result_path.read_text()) if result_path.exists() else
-                                   {"status": "failed_before_live_connection", "mode": mode,
-                                    "scenario": scenario["scenario_id"], "latency": []})
-                    write_json(out / "summary.json", {"planned_sessions": 2 * len(args.scenarios),
-                        "recorded_sessions": len(results), "unrecorded_sessions": 2 * len(args.scenarios) - len(results),
-                        "results": results,
-                        "live_receiver_latency": latency_summary([r["seconds"] for row in results for r in row["latency"] if r["seconds"] is not None]),
-                        "human_listening": "pending", "speaker_audible_latency": None})
+        planned = [(sc, mode, persona) for sc in fixture["conversations"] if sc["scenario_id"] in args.scenarios
+                   for persona in args.personas for mode in ("single_v2", "multi")]
+        for scenario, mode, persona in planned:
+            folder = out / f"{scenario['scenario_id']}-{mode}-{persona}"
+            folder.mkdir()
+            halt = None
+            try:
+                await run_one(http, speech, args.group, folder, mode, scenario, persona)
+            except Exception as err:  # record and continue; stop only when spending is halted
+                print(f"{folder.name}: {type(err).__name__}", flush=True)
+                if type(err).__name__ in ("SpeechError", "BudgetError"):
+                    halt = err
+            finally:
+                result_path = folder / "result.json"
+                results.append(json.loads(result_path.read_text()) if result_path.exists() else
+                               {"status": "failed_before_live_connection", "mode": mode, "persona": persona,
+                                "scenario": scenario["scenario_id"], "latency": []})
+                print(f"{folder.name}: {results[-1]['status']}", flush=True)
+                write_json(out / "summary.json", {"planned_sessions": len(planned),
+                    "recorded_sessions": len(results), "unrecorded_sessions": len(planned) - len(results),
+                    "results": results,
+                    "live_receiver_latency": latency_summary([r["seconds"] for row in results for r in row["latency"] if r["seconds"] is not None]),
+                    "human_listening": "pending", "speaker_audible_latency": None})
+            if halt is not None:
+                raise halt
 
 
 def main():
@@ -204,12 +229,17 @@ def main():
     parser.add_argument("--run-id", default="m4_voice_sessions_001")
     parser.add_argument("--scenarios", nargs="+", choices=["grounded", "callback", "optout", "newlead", "refusal"],
                         default=["grounded", "callback", "optout"])
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--personas", nargs="+", choices=list(PERSONAS), default=["neutral"])
     args = parser.parse_args()
     if not args.execute:
-        print("Plan: same synthetic scripts over real LiveKit for single_v2 and multi; default 6 sessions. No calls made.")
+        print(f"Plan: {len(args.scenarios)} scenarios x {len(args.personas)} personas x 2 agents = "
+              f"{2 * len(args.scenarios) * len(args.personas)} live sessions. No calls made.")
         return
     if not args.group or not args.run_id or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in args.run_id):
         parser.error("Explicit approved group and a simple new run ID are required")
+    global BASE
+    BASE = f"http://127.0.0.1:{args.port}"
     asyncio.run(execute(args))
 
 

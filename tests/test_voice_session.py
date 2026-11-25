@@ -110,6 +110,28 @@ class VoiceTests(unittest.TestCase):
                 self.assertTrue(speech.tts_budget.calls[-1][2]["halt"])
                 self.assertFalse(any(call[0] == "reconcile" for call in speech.tts_budget.calls))
 
+    def test_newer_speech_models_come_from_group_and_use_json(self):
+        from voice_agent.voice.speech import group_models
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "ledger.json"
+            ledger.write_text(json.dumps({"batches": [{"id": "g__stt", "model": "gpt-transcribe"},
+                                                      {"id": "g__tts", "model": "gpt-4o-mini-tts-2025-12-15"}]}))
+            models = group_models(ledger, "g")
+            self.assertEqual(models, {"stt_model": "gpt-transcribe", "tts_model": "gpt-4o-mini-tts-2025-12-15"})
+            self.assertEqual(group_models(ledger, "other"), {"stt_model": "whisper-1", "tts_model": "tts-1"})
+        with patch("voice_agent.voice.speech.CostLedger", Ledger):
+            speech = SpeechClient("secret", "ledger", "batch", **models)
+        sent = []
+        def fake_open(request, timeout):
+            sent.append(request.data)
+            return Response(json.dumps({"text": "hello"}).encode())
+        with patch("voice_agent.voice.speech._HTTP.open", side_effect=fake_open):
+            text, _ = speech.transcribe(wav(2))
+        self.assertEqual(text, "hello")
+        self.assertIn(b"gpt-transcribe", sent[0])
+        self.assertNotIn(b"verbose_json", sent[0])
+        self.assertEqual(speech.stt_budget.calls[0][1][0], "gpt-transcribe")
+
     def test_failed_tool_state_and_trace_and_undelivered_consent(self):
         with tempfile.TemporaryDirectory() as tmp:
             sandbox = Sandbox()

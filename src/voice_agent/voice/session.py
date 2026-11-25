@@ -51,8 +51,8 @@ class VoiceSession:
                  SingleAgent(client, pack.name, rules, pack.seed["snapshot_at"], prompt_version="v2"))
         session = cls(agent, sandbox, speech, out_dir, voice=voice, stt_prompt=stt_prompt)
         session.record["configuration"] = {"mode": mode, "task_id": task_id, "model": client.model,
-            "business_clock": pack.seed["snapshot_at"], "stt": "whisper-1", "stt_prompt": stt_prompt,
-            "tts": "tts-1", "voice": voice, "retrieval_top_k": 3, "half_duplex": True}
+            "business_clock": pack.seed["snapshot_at"], "stt": getattr(speech, "stt_model", "whisper-1"), "stt_prompt": stt_prompt,
+            "tts": getattr(speech, "tts_model", "tts-1"), "voice": voice, "retrieval_top_k": 3, "half_duplex": True}
         session.save()
         return session
 

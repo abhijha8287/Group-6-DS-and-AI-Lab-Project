@@ -73,7 +73,31 @@ def _usage_cost(usage, model, max_output):
         completion = _int(usage["completion_tokens"], 0, max_output)
     except KeyError as exc:
         raise BudgetError("Missing usage tokens") from exc
+    if "detailed_pricing" in model and "realtime" in usage:
+        return _realtime_cost(usage["realtime"], model["detailed_pricing"], prompt, completion)
     return (input_price * prompt + output_price * completion) / Decimal(1_000_000)
+
+
+def _realtime_cost(detail, price, prompt, completion):
+    """Realtime responses bill text/audio and cached/uncached tokens at different rates."""
+    try:
+        inp, out = detail["input_token_details"], detail["output_token_details"]
+        cached = inp.get("cached_tokens_details") or {}
+        text_in, audio_in = _int(inp.get("text_tokens", 0), 0), _int(inp.get("audio_tokens", 0), 0)
+        text_c, audio_c = _int(cached.get("text_tokens", 0), 0, text_in), _int(cached.get("audio_tokens", 0), 0, audio_in)
+        text_out, audio_out = _int(out.get("text_tokens", 0), 0), _int(out.get("audio_tokens", 0), 0)
+        if text_in + audio_in > prompt or text_out + audio_out > completion:
+            raise BudgetError("Realtime usage details exceed totals")
+        p = {k: _money(price[k]) for k in ("text_input", "text_cached", "text_output",
+                                            "audio_input", "audio_cached", "audio_output")}
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise BudgetError("Incomplete realtime usage or pricing") from exc
+    # Any input tokens not broken down by modality are charged at the audio (highest) input rate.
+    other_in = prompt - text_in - audio_in
+    other_out = completion - text_out - audio_out
+    return ((text_in - text_c) * p["text_input"] + text_c * p["text_cached"]
+            + (audio_in - audio_c) * p["audio_input"] + audio_c * p["audio_cached"] + other_in * p["audio_input"]
+            + text_out * p["text_output"] + audio_out * p["audio_output"] + other_out * p["audio_output"]) / Decimal(1_000_000)
 
 
 def _metered_price(model):
@@ -330,8 +354,10 @@ class CostLedger:
                     if metered:
                         request.update(status="reconciled", units=usage)
                     else:
-                        request.update(status="reconciled", usage={"prompt_tokens": usage["prompt_tokens"],
-                                                                   "completion_tokens": usage["completion_tokens"]})
+                        kept = {"prompt_tokens": usage["prompt_tokens"], "completion_tokens": usage["completion_tokens"]}
+                        if "realtime" in usage:  # needed later by _usage_cost for text/audio/cached rates
+                            kept["realtime"] = usage["realtime"]
+                        request.update(status="reconciled", usage=kept)
             self._totals(data, credit)
             self._save(data)
             if error:
