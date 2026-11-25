@@ -169,20 +169,24 @@ class SingleAgent:
     name = "single_agent"
 
     def __init__(self, client, business_name: str, rules: list[dict], snapshot_at: str,
-                 prompt_version: str = "m3"):
+                 prompt_version: str = "m3", *, tools=None, write_tools=None, prompt_fn=None, greeting=None):
         if prompt_version not in PROMPTS:
             raise ValueError(f"unknown prompt_version {prompt_version}")
+        # Non-Solar businesses pass their own tools/prompt/greeting; defaults keep Solar unchanged.
+        self.tools = tools or TOOL_SCHEMAS
+        self.write_tools = write_tools or WRITE_TOOLS
+        self.greeting_text = greeting or "Hello, you've reached SunGrid Rooftop Solar. How can I help you today?"
         self.client = client
         self.prompt_version = prompt_version
         self.guards = prompt_version != "m3"  # the archived M3 baseline keeps its original behavior
         if self.guards:
             self.name = "single_agent_v2"
         self.guard = ProvenanceGuard() if self.guards else None
-        self.messages = [{"role": "system", "content": PROMPTS[prompt_version](business_name, rules, snapshot_at)}]
+        self.messages = [{"role": "system", "content": (prompt_fn or PROMPTS[prompt_version])(business_name, rules, snapshot_at)}]
         self.usage = {"input_tokens": 0, "output_tokens": 0, "llm_calls": 0, "latency_s": 0.0}
 
     def greeting(self) -> str:
-        text = "Hello, you've reached SunGrid Rooftop Solar. How can I help you today?"
+        text = self.greeting_text
         self.messages.append({"role": "assistant", "content": text})
         return text
 
@@ -196,7 +200,7 @@ class SingleAgent:
         confirmed_at_start = bool(getattr(sandbox, "confirmed", False))
         wrote = write_ok = nudged = False
         for _ in range(MAX_TOOL_ROUNDS):
-            out = self.client.complete(self.messages, tools=TOOL_SCHEMAS, temperature=0.0)
+            out = self.client.complete(self.messages, tools=self.tools, temperature=0.0)
             self.usage["input_tokens"] += out.usage.get("input_tokens", 0)
             self.usage["output_tokens"] += out.usage.get("output_tokens", 0)
             self.usage["llm_calls"] += 1
@@ -226,8 +230,8 @@ class SingleAgent:
                 tool_steps += 1
                 if self.guards:
                     result = run_tool(sandbox, self.guard, call["name"], call["arguments"], trace)
-                    wrote = wrote or call["name"] in WRITE_TOOLS
-                    write_ok = write_ok or (call["name"] in WRITE_TOOLS and result.get("success") is True)
+                    wrote = wrote or call["name"] in self.write_tools
+                    write_ok = write_ok or (call["name"] in self.write_tools and result.get("success") is True)
                 else:
                     result = sandbox.execute(call["name"], call["arguments"])
                     trace.append({"type": "tool", "name": call["name"], "arguments": call["arguments"],

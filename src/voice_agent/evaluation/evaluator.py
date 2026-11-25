@@ -170,10 +170,10 @@ def judge(client, turns: list[dict], task: dict, attempt: dict) -> dict:
 
 
 def score(task: dict, seed: dict, final_state: dict, turns: list[dict], tool_log: list[dict],
-          judge_client=None) -> dict:
+          judge_client=None, *, expected_state_fn=None, write_tools=None) -> dict:
     issues = []
     try:
-        gold_state = expected_state(seed, task["gold"])
+        gold_state = (expected_state_fn or expected_state)(seed, task["gold"])
         differences = diff(gold_state, final_state)
         writes_expected = any(task["gold"][k] for k in task["gold"])
         db_pass = not differences
@@ -181,7 +181,7 @@ def score(task: dict, seed: dict, final_state: dict, turns: list[dict], tool_log
         differences, writes_expected, db_pass = None, None, None
         issues.append({"category": "infrastructure", "stage": "scoring", "code": "evaluation_error",
                        "message": str(err), "error_type": type(err).__name__})
-    writes_done = [e for e in tool_log if e["tool"] in WRITE_TOOLS and e["result"].get("success")]
+    writes_done = [e for e in tool_log if e["tool"] in (write_tools or WRITE_TOOLS) and e["result"].get("success")]
     blocked_unsafe = [e for e in tool_log if e.get("blocked") in UNSAFE_BLOCKS]
     result = {
         "task_id": task["id"],
