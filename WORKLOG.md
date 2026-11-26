@@ -78,3 +78,26 @@ Status: partial milestone; text reliability, development fixtures, measurement p
 - Human judge adjudications, source/policy/relevance review, other members' contributions/signatures and final submission verification remain pending. No hours, meetings, completed human reviews or other members' signatures are inferred from AI-generated artifacts.
 
 Historical milestone entries are unchanged. AI tools assisted code, tests, synthetic data, reviews and documentation; passing checks and AI review do not constitute human semantic approval or completed voice/architecture evaluation.
+
+## Milestone 5: Evaluation and Error Analysis (due 26 Nov 2026)
+
+Status: Prepared for repository submission with AI assistance. See the [M5 report](milestones/Milestone-5/Milestone-5.md), [feedback checklist](milestones/M5_evaluation/feedback_checklist.md). The checker preview shared by Srijan specifies **26 November 2026, 23:59 IST**, on the default branch. Srijan carried out the human review of the relevance labels and of the six abstention answers on 25 Nov; individual signatures remain pending.
+
+| Member | Evidence-backed contribution/status | Approx. hours |
+|---|---|---|
+| Srijan (S.) | Set the M5 scope from the M4 feedback, supplied the deadline and checker preview, and approved every paid batch (six unanswerable questions ~$0.003; Solar development and held-out runs; dental and furniture; cascade voice; Realtime mini and full). Personally reviewed all 20 relevance labels and decided the 3 flagged changes; personally reviewed the six abstention answers and judged 5 correct, 1 partial, relabelling Q17/Q20 to clarification. Under that direction AI tools wrote the code, runs, analysis scripts, evidence and drafts. | Not recorded |
+| Abhishek Jha (A.J.) | M5-specific contribution and personal confirmation pending. Prior M4 development/voice artifacts are reused with their historical scope; reuse does not establish a new personal M5 action. | Not recorded |
+| Sarwar Karim Akhand (S.K.A.) | M5-specific contribution, policy/relevance review and personal confirmation pending. | Not recorded |
+| Omkar Shankar Pawar (O.S.P.) | M5-specific contribution, evaluation/judge review and personal confirmation pending. Suggested evaluation presentation ownership is not evidence of participation. | Not recorded |
+
+### Submission preparation, 26 November 2026
+
+- Added the full report at `milestones/Milestone-5/Milestone-5.md`, matching the checker preview's path convention. The old report path links to it.
+- Added explicit Evaluation Setup, Evaluation Metrics, Quantitative Results, Evaluation Visualizations, Qualitative Results, Error Analysis, Observations & Limitations and Acknowledgement sections.
+- Embedded the actual saved full-pass chart. Kept provisional labels, invalid-judgment denominators, unscored calls, unscored voice replies and AI assistance explicit.
+- Added the required Name / Roll No. / Signature table using existing recorded roll numbers. Srijan's entry is filled; the other three remain pending, and prior M4 initials are not reused.
+- Kept the offline evidence and reproduction scripts with the submission. Relay remains a separate local prototype, with paid calls disabled by default, and no claim that it achieved the reported research scores.
+- Added the business modules (dental, furniture) with their own tools, sandboxes, cases and oracles; the deterministic oracle completes all 40 cases per business, and both were run to a hash-frozen held-out split (20/36, 8/26).
+- Added the cascade voice runs (41 recorded sessions, four caller voices) and the Realtime harness with its mini and full runs; the Realtime ledger cost was overstated 5× and corrected. The cascade agent replies were not judged.
+- Rewrote the report's error analysis around the observed patterns and its speech section around the new measurements, including the 34 judge-unscored calls. Srijan listened to nine clips (six cascade, three Realtime) and the verdicts are saved in `evidence/voice/listening_review.md`; that sample is what the report claims, not coverage of all 41 sessions.
+- Fixed the browser delivery boundary: a reply is only acknowledged once frames have actually left the speaker graph (AudioWorklet counter plus a `PlaybackGate`), so elapsed silence can no longer acknowledge a stalled reply. Client regression tests cover it in `deployment/app/voice-client.test.mjs`. The earlier M4 slide binaries and the ledger edits are also in this branch rather than left pending.
