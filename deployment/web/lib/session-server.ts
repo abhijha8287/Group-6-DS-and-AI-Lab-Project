@@ -1,0 +1,69 @@
+import { dispatchMetadata, parseAgent, type Engine } from './agent-config.ts';
+
+const MAX_BODY = 32 * 1024;
+export class BodyTooLarge extends Error {}
+
+export function readiness(env: Record<string, string | undefined>) {
+  const enabled = env.RELAY_VOICE_ENABLED === 'true';
+  let validUrl = false;
+  try {
+    const url = new URL(env.LIVEKIT_URL ?? '');
+    validUrl = ['ws:', 'wss:', 'http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
+  } catch { /* invalid URL */ }
+  const configured = validUrl && !!env.LIVEKIT_API_KEY?.trim() && !!env.LIVEKIT_API_SECRET?.trim();
+  return {
+    enabled, configured,
+    message: !enabled ? 'Voice sessions are disabled on this server.' : !configured
+      ? 'Configure LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET on the server.'
+      : 'Server is configured. Voice worker readiness is not guaranteed.',
+  };
+}
+
+export function allowedOrigin(request: Request, env: Record<string, string | undefined>): boolean {
+  const origin = env.RELAY_APP_ORIGIN ?? 'http://127.0.0.1:3000';
+  try {
+    const url = new URL(origin);
+    return ['http:', 'https:'].includes(url.protocol)
+      && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+      && url.origin === origin && request.headers.get('origin') === origin
+      && request.headers.get('host') === url.host;
+  } catch { return false; }
+}
+
+export async function readBody(request: Request): Promise<unknown> {
+  if (!request.body) throw new Error('Expected a JSON body.');
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_BODY) {
+        void reader.cancel().catch(() => {});
+        throw new BodyTooLarge();
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  catch { throw new Error('Expected a valid JSON body.'); }
+}
+
+export function parseSession(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a session request.');
+  const body = value as Record<string, unknown>;
+  if (Object.keys(body).length !== 3 || !('mode' in body) || !('agent' in body) || body.consent !== true)
+    throw new Error('Provide mode, agent, and consent: true.');
+  if (body.mode !== 'cascade' && body.mode !== 'realtime') throw new Error('Choose a supported voice engine.');
+  return dispatchMetadata(parseAgent(body.agent), body.mode as Engine);
+}
+
+export function authorizedRoom(claims: { sub?: string; video?: { roomJoin?: boolean; room?: string } }): string | null {
+  if (!claims.sub?.startsWith('caller-') || !claims.video?.roomJoin || !claims.video.room?.startsWith('relay-room-')) return null;
+  return claims.video.room;
+}

@@ -28,11 +28,12 @@ Instructors/TAs with access: @PulkitMangal09, @AlapeAniruddha
 | M3: Slides | [milestones/M3_architecture/slides.pdf](milestones/M3_architecture/slides.pdf) | Draft for review meeting |
 | M4: Development report | [milestones/M4_training/report.md](milestones/M4_training/report.md) | Text candidates and exploratory runs recorded; review, voice and held-out pending |
 | M4: Slides | [milestones/M4_training/slides.pdf](milestones/M4_training/slides.pdf) | Draft for review meeting |
-| M5: Evaluation | [milestones/M5_evaluation](milestones/M5_evaluation) | Upcoming |
+| M5: Evaluation | [milestones/Milestone-5/Milestone-5.md](milestones/Milestone-5/Milestone-5.md) | Submission report and evidence prepared; personal signatures, human review, held-out and voice completion pending |
 | M6: Deployment | [milestones/M6_deployment](milestones/M6_deployment) | Upcoming |
 | Work log / contributions | [WORKLOG.md](WORKLOG.md) | Updated every milestone |
 | Architecture | [docs/architecture.md](docs/architecture.md) | Links to M3 diagrams |
-| Experiment log | [experiments/EXPERIMENT_LOG.md](experiments/EXPERIMENT_LOG.md) | — |
+| Experiment log | [experiments/EXPERIMENT_LOG.md](experiments/EXPERIMENT_LOG.md) | Run history and comparisons |
+| Relay: configurable voice-agent workspace | [deployment/web/README.md](deployment/web/README.md) | Separate Next.js local preview; cascade/Realtime integration, paid calls disabled by default |
 | Final report / demo | [final/](final/) | End of project |
 
 ## Planned stack
