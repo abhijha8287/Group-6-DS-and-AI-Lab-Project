@@ -1,42 +1,15 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Group 6 · Voice development</title>
-<style>
-:root{color-scheme:light;--bg:oklch(1 0 0);--ink:oklch(.24 .015 140);--muted:oklch(.43 .015 140);--line:oklch(.84 .01 140);--primary:oklch(.4 .09 140);--surface:oklch(.97 0 0);--error:oklch(.43 .15 25)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}main{max-width:880px;margin:48px auto;padding:0 24px}header{border-bottom:1px solid var(--line);padding-bottom:24px}h1{font-size:2rem;line-height:1.2;margin:8px 0 16px}h2{font-size:1.15rem}p{max-width:70ch}small,.muted{color:var(--muted)}section{padding:24px 0;border-bottom:1px solid var(--line)}label{display:block}select,button{font:inherit;border:1px solid var(--line);border-radius:6px;padding:10px 16px;background:var(--bg);color:var(--ink)}select{display:block;margin:8px 0 20px;max-width:100%}button{cursor:pointer}button.primary{background:var(--primary);border-color:var(--primary);color:var(--bg)}button:hover:not(:disabled){filter:brightness(.93)}button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid var(--primary);outline-offset:3px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}.consent{display:flex;gap:10px;align-items:flex-start;max-width:70ch}.consent input{margin-top:7px;min-width:18px;min-height:18px}#status{padding:12px 16px;background:var(--surface);margin:24px 0}#status.error{color:var(--error)}#transcript{padding-left:24px;overflow-wrap:anywhere}#transcript li{padding:12px 0}#audio audio{display:block;max-width:100%}code{font-size:.9em}@media(max-width:500px){main{margin:24px auto}h1{font-size:1.6rem}}
-</style>
-<main>
-<header><small>Group 6 · M4 development</small><h1>Talk to the solar enquiry agent</h1><p>A local LiveKit session with speech recognition, our existing CRM sandbox, and an <strong>AI-generated voice</strong>. This is a synthetic-data test, not a live business service.</p></header>
-<section aria-labelledby="setup"><h2 id="setup">Session setup</h2>
-<label for="mode">Agent architecture</label><select id="mode"><option value="single_v2">Single agent · v2</option><option value="multi">Multi-agent · coordinator + specialists</option></select>
-<label for="task">Development scenario</label><select id="task"><option value="IN01">Mixed-use subsidy question · IN01</option><option value="IN05">Anika callback · IN05</option><option value="IN10">Anika voice opt-out · IN10</option><option value="IN02">New enquiry · IN02</option><option value="IN07">Blackout safety · IN07</option></select>
-<label class="consent"><input id="consent" type="checkbox"><span>I agree to send test audio to OpenAI and save local recordings and transcripts. I will use only synthetic names and <code>example.invalid</code> addresses, not personal information.</span></label>
-<p class="muted">Take turns: wait for the full reply before speaking. Barge-in is not supported. After each reply, press “I heard the reply” before continuing. Each session stops after 3 minutes or 12 caller turns. All new API calls share the approved $2 budget.</p>
-<div class="actions"><button class="primary" id="start" disabled>Start microphone session</button><button id="heard" disabled>I heard the reply · continue</button><button id="stop" disabled>Stop session</button></div>
-<div id="status" role="status" aria-live="polite">Ready. Choose an architecture and accept audio processing to begin.</div><div id="audio"></div></section>
-<section aria-labelledby="conversation"><h2 id="conversation">Conversation</h2><p class="muted" id="empty">Recognized speech and agent replies will appear here. Speech recognition can change IDs, dates, and consent wording; check the transcript.</p><ol id="transcript" aria-live="polite" aria-relevant="additions"></ol></section>
-<footer><p class="muted">Playback at your speaker is not measured by the server. Local audio and traces are saved under <code>recordings/</code> and are not committed. Human listening review is still required.</p></footer>
-</main>
-<script src="/livekit.js"></script>
-<script>
-const $=id=>document.getElementById(id);let room=null,sessionId=null,starting=false,pendingPlayback=null;
-function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
-function controls(){ $('start').disabled=starting||!!room||!$('consent').checked;$('stop').disabled=!sessionId;$('mode').disabled=starting||!!room;$('task').disabled=starting||!!room; }
-$('consent').addEventListener('change',controls);
-async function post(path,data){const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!res.ok)throw new Error(await res.text());return res.json()}
-function line(who,text){if(typeof text!=='string'||!text.trim())return;const item=document.createElement('li');const name=document.createElement('strong');name.textContent=who+': ';item.append(name,document.createTextNode(text));$('transcript').append(item);$('empty').hidden=true}
-$('heard').addEventListener('click',async()=>{if(!room||pendingPlayback===null)return;try{await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({status:'playback_ack',turn_id:pendingPlayback,timestamp:performance.now()})),{reliable:true});pendingPlayback=null;$('heard').disabled=true;status('Listening. Speak, then pause.');}catch(e){status('Could not acknowledge playback: '+e.message,true)}});
-async function stop(){pendingPlayback=null;$('heard').disabled=true;const old=room;room=null;const id=sessionId;sessionId=null;controls();try{if(old)await old.disconnect();if(id)await post('/stop',{session_id:id});status('Session stopped. Local recordings and traces are retained.')}catch(e){status('Stop needs inspection: '+e.message,true)}finally{$('audio').replaceChildren();controls()}}
-$('stop').addEventListener('click',stop);
-$('start').addEventListener('click',async()=>{starting=true;controls();status('Connecting to the local LiveKit server…');try{
-const info=await post('/session',{mode:$('mode').value,task_id:$('task').value,consent:$('consent').checked});sessionId=info.session_id;
-room=new LivekitClient.Room({adaptiveStream:false,dynacast:false});
-room.on(LivekitClient.RoomEvent.TrackSubscribed,(track)=>{if(track.kind==='audio'){const el=track.attach();el.controls=true;$('audio').append(el);el.play().catch(()=>status('Press play below to allow audio playback.'));}});
-room.on(LivekitClient.RoomEvent.DataReceived,(bytes)=>{try{const event=JSON.parse(new TextDecoder().decode(bytes));if(event.type==='caller'||event.phase==='stt'||event.phase==='transcript')line('Caller',event.text);else if(event.type==='agent'||event.phase==='reply')line('Agent',event.text);if(event.phase==='server_queue_drained'){pendingPlayback=event.turn_id;$('heard').disabled=false;status('Reply finished at the server. Once you hear the full reply, press “I heard the reply” to continue.');}else if(event.status)status(event.status);else if(event.phase)status(event.phase.replaceAll('_',' '));}catch{status('Received an unreadable session event.',true)}});
-room.on(LivekitClient.RoomEvent.Disconnected,()=>{status('LiveKit disconnected. Stop this session before reconnecting.',true)});
-await room.connect(info.url,info.token);await room.startAudio();await room.localParticipant.setMicrophoneEnabled(true);status('Connected. Speak clearly, then pause. Wait for the full reply before speaking again.');
-}catch(e){status('Could not start: '+e.message,true);const message=$('status').textContent;await stop();status(message,true)}finally{starting=false;controls()}});
-</script>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#315b40" />
+    <meta name="description" content="The SunGrid voice lab. Test solar conversations with local LiveKit, speech recognition and a sandbox CRM." />
+    <title>SunGrid · Voice lab</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Enable JavaScript to use the voice lab.</noscript>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>

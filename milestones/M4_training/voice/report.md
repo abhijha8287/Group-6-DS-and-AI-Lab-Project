@@ -17,6 +17,8 @@ The user approved up to **$2 total** new API spending. Recorded conservative new
 
 The browser microphone/speaker demonstration remains a human check. Real synthetic RTC transport is not presented as human listening evidence.
 
+**Later UI correction:** The original snapshot used manual reply-heard acknowledgements. After user testing, the browser now acknowledges automatically only after nonzero audio and the complete source duration are processed in its speaker-output graph, with a browser output-latency margin. A paused or disconnected audio graph cannot acknowledge. This does not measure OS speaker volume or human hearing. Transcript rows are emitted once per speaker/turn from canonical reply/transcript events, not from repeated playback-status events. This UI change does not revise historical measurements or trigger paid reruns.
+
 ## Step 16 — speech comparison
 
 Twelve synthetic texts produced **24 paired clean/noisy clips**. Both voices synthesized the same 12 references (24 TTS calls); both Whisper prompt settings transcribed the same 24 clips (48 STT calls). No personal or held-out audio was used. Noisy clips use deterministic approximately 20 dB added noise, with actual SNR recorded.
