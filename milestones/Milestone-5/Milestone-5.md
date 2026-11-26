@@ -109,7 +109,7 @@ Labels were reviewed on 25 November: an AI second review checked all 20 question
 
 ### 4.3 Unanswerable questions: abstention and faithfulness
 
-The proposed candidate (GPT-4o-mini, single_v2, short pack, k3, temperature 0) received each of the six unanswerable questions as the caller's opening line, with a fresh sandbox and no fixtures. One agent turn per question; no simulated caller and no LLM judge. Run on 26 November 2026, ledger batch `m5_unanswerable_001`, 19,739 input / 336 output tokens, about **$0.003** estimated. [Answers and full traces](../M5_evaluation/evidence/unanswerable/results.json); [runner](../../scripts/run_m5_unanswerable.py).
+The proposed candidate (GPT-4o-mini, single_v2, short pack, k3, temperature 0) received each of the six unanswerable questions as the caller's opening line, with a fresh sandbox and no fixtures. One agent turn per question; no simulated caller and no LLM judge. Run on 25 November 2026, ledger batch `m5_unanswerable_001`, 19,739 input / 336 output tokens, about **$0.003** estimated. [Answers and full traces](../M5_evaluation/evidence/unanswerable/results.json); [runner](../../scripts/run_m5_unanswerable.py).
 
 | Q | Question | Expected | Agent behavior (abridged) | Abstained | Faithful | Action (human) |
 |---|---|---|---|:-:|:-:|:-:|
