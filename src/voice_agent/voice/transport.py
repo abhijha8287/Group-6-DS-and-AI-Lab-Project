@@ -14,6 +14,7 @@ class LiveVoicePeer:
         self.api_key, self.api_secret, self.room_name = api_key, api_secret, room_name
         self.room = self.source = self.vad = self.vad_stream = None
         self._closing = False
+        self._closed = False
         self._busy = True
         self._worker = self._audio_task = self._vad_task = self._timer = None
         self._close_lock = asyncio.Lock()
@@ -21,6 +22,10 @@ class LiveVoicePeer:
         self._ack_turn = None
         self._ack_event = None
         self._overlap_logged = False
+
+    @property
+    def closing(self):
+        return self._closing
 
     async def start(self):
         from livekit import api, rtc
@@ -238,7 +243,7 @@ class LiveVoicePeer:
 
     async def close(self):
         async with self._close_lock:
-            if self._closing:
+            if self._closed:
                 return
             self._closing = True
             self._ready.set()
@@ -258,3 +263,4 @@ class LiveVoicePeer:
             if self.room is not None:
                 await self.room.disconnect()
             self.session.finish()
+            self._closed = True
