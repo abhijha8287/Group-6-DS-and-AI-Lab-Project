@@ -11,7 +11,7 @@ Scope: offline definition, arithmetic tests and a blocked prospective developmen
 - `freeze-refuse-overwrite.*`: second creation attempt fails with expected exit 1; no force or replacement.
 - `review-resolution.md`: AI findings/corrections and limits; not human semantic or privacy approval.
 - `preexisting-hashes.json`, `final-verification.json`: preservation proof, including canonical ledger and old results. Only explicit append-only progress/log updates are allowed; original prefixes are checked by hash. Earlier evidence/checksums remain historical snapshots, including their then-current progress/log hashes.
-- `conversation-export.jsonl`: sanitized visible Step 8 messages/tool receipts through final verification setup; private reasoning/signatures and known environment secrets omitted. Final helper output/reply are outside that snapshot.
+- Raw Step 8 coding-session export: privately archived outside the repository and removed from the proposed public tree on 26 November; see [removal manifest](../../../M5_evaluation/evidence/session-log-removal.json). Compact verification receipts remain; historical Git commits are unchanged.
 - `SHA256SUMS`: byte hashes for Step 8 implementation, contracts, frozen settings, new evidence, progress/log and unchanged ledger.
 
 Reproduce offline:
