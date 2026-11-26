@@ -5,6 +5,10 @@
 **Milestone date:** 19 November 2026 (first version, Srijan) · **updated 22 November 2026** (Steps 9–14, Abhishek Jha)  
 **Status:** A corrected single agent, a multi-agent candidate and 180 exploratory development episodes are implemented/recorded. Steps 12–14 are **partial against the original plan**: the planned model scope, isolated prompt comparison and human review are not complete. Voice (Steps 15–17), protected held-out evaluation and final architecture selection (Steps 18–19) are **not done**. The runs do not satisfy the old source freeze. See the [integration review](integration_review.md) for scope reconciliation, offline verification and the gate for future experiments.
 
+## M5 follow-up to M4 feedback (26 November)
+
+The [M5 evaluation report](../Milestone-5/Milestone-5.md) adds the [prompt excerpt and complete nine-tool summary](../Milestone-5/Milestone-5.md#appendix-a-system-prompt-excerpt-and-complete-tool-summary), historical Qwen context/model-switch rationale, real conversation failure analysis and an explicit separation of gate checks from agent compliance. The [standalone retrieval sweep](../M5_evaluation/evidence/retrieval/retrieval.md) covers k=1,3,5,10 with provisional labels; no new agent-answer abstention/faithfulness score is claimed. Chunking is one fact/rule row per chunk, BM25 k1=1.5 and b=0.75. Agent top-3 is a conservative context/cost default, not a demonstrated optimum. Repeated deterministic oracle/control checks are **re-verifications**, not separate agent experiments. Raw coding-session exports are privately archived and removed from the proposed public tree; historical Git commits are not purged. These additions do not alter historical run outcomes or constitute human review, completed holdout evaluation or submission.
+
 ## 1. Summary
 
 M4 extends the M3 text-mode agent and sandbox; no model is trained. The work has two parts.
