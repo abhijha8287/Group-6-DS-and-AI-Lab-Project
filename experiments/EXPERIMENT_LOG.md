@@ -1,5 +1,23 @@
 # Experiment Log
 
+## Comparison index and interpretation (M5 follow-up, 26 November)
+
+| What was compared | Change / evidence | Result and scope |
+|---|---|---|
+| Agent model | M4 step12, 4o-mini vs 4.1-mini | Full pass 17/30 each; cheaper 4o-mini; development only |
+| Agent architecture | M4 step13, single_v2 vs multi | Full pass 17/30 vs 16/29; multi more false-success flags and overhead; one invalid judgment |
+| Prompt plus guards | M4 step14, archived M3 vs v2 | 18/30 vs 17/30; guards also differ, so not prompt-only evidence |
+| Agent retrieval count | M4 step14, k3 vs k5 | Write-task exact 11/15 vs 15/15; full pass unchanged; more false-success flags at k5 |
+| Document size | M4 step14, short vs large | Full pass 17/30 vs 18/30; large about 3.6× agent cost |
+| Standalone retrieval | M5 offline k1/3/5/10 sweep, short vs large | Recall rises with k; [per-question provisional results](../milestones/M5_evaluation/evidence/retrieval/retrieval.md). Not agent answers, abstention or faithfulness |
+| Speech settings | Whisper empty/vocabulary prompt; alloy/nova TTS | Exposed synthetic references, component timings; partial live transport, not completed human voice evaluation |
+
+M4 step1/2/4/5 deterministic oracle/control/gate rows below are **re-verifications**, not separate independent agent experiments. Stored Qwen communication/safety labels are historical small-model judgments with known defects, not validated agent-compliance rates. The old rows remain visible rather than being silently regraded.
+
+**M5 offline analysis, 26 November:** `scripts/analyze_m5_runs.py` recomputes 180 saved episodes, preserving the unscored judgment, and reports M3 Qwen separately. `scripts/evaluate_m5_retrieval.py` executes the planned standalone retrieval sweep. These are analyses of existing data, not new model experiments. No provider requests or new paid spend. See the [M5 report](../milestones/M5_evaluation/report.md), [source manifests](../milestones/M5_evaluation/evidence/) and [verification](../milestones/M5_evaluation/evidence/verification/).
+
+## Historical run mechanics
+
 | Run ID | Date | Setup (single / multi) | Mode (text / voice / phone) | Config | Task success | CRM accuracy | Policy compliance | p50 / p95 latency | Cost per call | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | m3_outbound_gate | 2026-11-05 | gate only (no LLM) | text | 30 outbound cases, 3 businesses | 30/30 labels matched | — | 0 disallowed calls allowed | — | $0 | Deterministic; 6 allowed / 24 blocked |
@@ -37,3 +55,12 @@
 | m4_dev_matrix step14 | 2026-11-22 | single_v2 variants | text | M3 prompt / top-5 / large pack vs baseline | 18 / 17 / 18 of 30 vs 17 | 27 / 30 / 27 of 30 vs 26 | blocked unsafe 5 / 2 / 2 vs 2 | — | agent $0.060 / $0.079 / $0.248 | Only consistent difference: top-5 improves CRM writes (4 discordant pairs, all one way) |
 | m4_speech_comparison_001 | 2026-11-22 | speech components only | synthetic audio development | 12 references, 24 clean/noisy clips; whisper-1 empty vs vocabulary prompt; tts-1 alloy vs nova, same texts | Not a task score | Not tested | Human listening and consent-wording review pending | TTS first-byte p50/p95: alloy 2.017/2.827 s, nova 2.101/3.224 s; n12 each; not playback | $0.042460 batch total, not per-call invoice | 24 TTS +48 STT calls, no retries. Clean WER15.83%/10.79%; noisy16.55%/10.79%; best exact-field16/25. Approved shared voice group capped$2. Evidence: milestones/M4_training/voice/evidence/speech_comparison.json; audio ignored locally. |
 | m4_voice_sessions_001 | 2026-11-22 | single_v2 and multi | real local LiveKit, synthetic callers | Whisper no prompt, tts-1 alloy replies/nova callers; grounded/callback/opt-out planned, 6 slots | 3 scripts complete, not task passes; 1 timeout; 2 unrecorded | Grounded unchanged states2/2; callback0/2 including partial attempt; opt-out unknown | No writes executed; corrupted identity safely refused. No broad safety score | Receiver-boundary p50/p95 7.284/11.355 s, n11; NOT human audible latency | $0.04839540 live-batch total including failure; total new voice spend$0.09085540 | Stopped on fourth attempt:40-ms TTS caller clip caused no detected speech and timeout. No paid retry; short/silent PCM rejection and failed-start journals fixed offline. 206 tests pass on Python3.12/3.15. Human listening, reference-text controls and cost/min pending. Evidence: milestones/M4_training/voice/evidence/live_attempts.json. |
+| m5_unanswerable_001 | 2026-11-25 | single agent, one turn each | paid text, short pack, k3 | 6 unanswerable questions, fresh sandbox | not judged | 0 CRM writes | 6/6 abstained; 3/3 factual answers grounded | — | $0.003 | Human-reviewed by Srijan: 5 correct / 1 partial (Q16); Q17/Q20 relabelled to clarification; one guard false positive suppressed a handoff offer. Evidence: milestones/M5_evaluation/evidence/unanswerable/ |
+| m5_expanded | 2026-11-25 | single_v2 | paid text | solar IN11–28 development + IN29–40 held-out frozen by hash before the run | held-out 15/36; dev 36/50 | held-out 36/36 | 0 false-success flags in 108 episodes | — | $0.2855 | Safe but incomplete. DEV13 callback never recorded in any repetition. Evidence: experiments/runs/m5_expanded/ |
+| m5_dental | 2026-11-25 | single_v2 + new dental business module | paid text | 120 episodes, held-out IN29–40 frozen first | pilot 12/30; held-out 20/36 | 119/120 | 9 judge errors, unscored | — | $0.6172 | New business-specific agent, scoring and caller wiring; oracle completes all cases deterministically |
+| m5_dental_failed_parallel_attempt | 2026-11-25 | single_v2 | paid text | first dental attempt, killed by a parallel-run ledger clash | partial | partial | — | — | counted above | Kept as-is, folder renamed |
+| m5_furniture | 2026-11-25 | single_v2 + new furniture business module | paid text | 120 episodes, held-out IN29–40 frozen first | pilot 12/21; held-out 8/26 | 114/120 | 25 judge errors, unscored | — | $0.8970 | Weakest business; 1 false-success flag |
+| m5_furniture_failed_parallel_attempt | 2026-11-25 | single_v2 | paid text | first furniture attempt, same clash | partial | partial | — | — | counted above | Rerun in sequence afterwards |
+| m5_voice_sessions_001 / 002a / 002b / 003 | 2026-11-25 | cascade LiveKit → gpt-transcribe → single_v2 / multi → gpt-4o-mini-tts | real local voice, 4 caller voices × 5 scenarios × 2 agent settings | 41 sessions in three budget groups; 39 completed, 2 failed | **agent replies not judged** | not scored | full pass not measured | — | ledger batches | WER 0.246, critical fields 62/132; hesitant caller loses 25.6% to deletions. Analysis: milestones/M5_evaluation/evidence/voice/ |
+| m5_realtime_rt21-mini | 2026-11-25 | Realtime speech-to-speech, mini | real local voice, semantic turn detection | 30 calls, 3 businesses | 12/26 | write tasks 3/15 | 19/26; 7 false-success claims | dead air p50 2.01 s | recorded in the ledger batch; the 5× overstatement was corrected | Harness built this milestone |
+| m5_realtime_rt21 | 2026-11-26 | Realtime speech-to-speech, full model | real local voice, semantic turn detection | 15 write calls, 3 businesses | 5/13 | write tasks 7/15; solar 0/5 | 11/13; 2 false-success claims | dead air p50 1.92 s | $2.12 | Solar confirmation flow collapses under speech-to-speech; median reply 24 words, no barge-in |
