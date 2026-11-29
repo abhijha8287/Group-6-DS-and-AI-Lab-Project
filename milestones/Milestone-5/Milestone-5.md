@@ -100,12 +100,27 @@ M4 recorded median text episode time of 10.7 s single vs 17.1 s multi. Multi use
 
 ### 4.1 Standalone retrieval sweep (reviewed labels)
 
+The following table preserves the historical sweep before the later S1/S3/Q07 correction; corrected-input results are reported separately below.
+
 | Pack | Macro Recall@1 | @3 | @5 | @10 |
 |---|---:|---:|---:|---:|
 | Short | 77.38% | 86.90% | 90.48% | 97.62% |
 | Large | 31.69% | 71.41% | 79.88% | 91.47% |
 
 Labels were reviewed on 25 November: an AI second review checked all 20 questions against the full chunk text, and Srijan decided the three flagged changes (Q11 +S8 in both packs, Q13 +S32 in large, Q17/Q20 expected action changed to clarification per S19/S20). The added relevant sections lower recall slightly (short @3 90.48%→86.90%, large @3 74.27%→71.41%). The M4 report keeps the earlier draft-label figures. Single reviewer; relevance sets are not certified exhaustive. [Full retrieval report and per-question evidence](../M5_evaluation/evidence/retrieval/retrieval.md). The six unanswerable questions are excluded from recall and retained as evidence diagnostics. Their returned hits are **not answers**; §4.3 evaluates the agent's actual answers to them.
+
+**Corrected-input offline sweep:** Sarwar's earlier M4 S1/S3/Q07 correction was carried forward into both packs and Q07 without replacing Srijan's later M5 changes. With the same BM25 settings and 14-question denominator, the new results are:
+
+| Pack and metric | k=1 old → corrected | k=3 old → corrected | k=5 old → corrected | k=10 old → corrected |
+|---|---:|---:|---:|---:|
+| Short macro recall | 0.7738 → 0.7381 | 0.8690 → 0.8333 | 0.9048 → 0.8690 | 0.9762 → 0.9405 |
+| Short core coverage | 0.8929 → 0.8571 | 1.0000 → 0.9643 | 1.0000 → 0.9643 | 1.0000 → 0.9643 |
+| Short hit rate | 0.9286 → 0.9286 | 1.0000 → 1.0000 | 1.0000 → 1.0000 | 1.0000 → 1.0000 |
+| Large macro recall | 0.3169 → 0.3133 | 0.7141 → 0.7212 | 0.7988 → 0.7845 | 0.9147 → 0.9004 |
+| Large core coverage | 0.5714 → 0.6071 | 0.7857 → 0.8214 | 0.8929 → 0.8571 | 1.0000 → 0.9643 |
+| Large hit rate | 1.0000 → 1.0000 | 1.0000 → 1.0000 | 1.0000 → 1.0000 | 1.0000 → 1.0000 |
+
+Q07 now requires and credits S1 as well as S3; S1 is not returned for Q07. Short-pack Q07 recall and core coverage fall from 1 to 0.5 at every k because of that denominator change, with the same returned IDs. In the large pack, revised S3 rises from rank 4 to rank 1; Q07 recall at k=3 rises from 0.50 to 0.60, while recall at k=5 and k=10 falls from 1.00 to 0.80 because S1 remains unreturned. See the [full comparison](../M5_evaluation/evidence/retrieval_corrected/comparison.md), [corrected results](../M5_evaluation/evidence/retrieval_corrected/retrieval.json) and [manifest](../M5_evaluation/evidence/retrieval_corrected/manifest.json). These standalone all-chunk metrics do not measure agent-path recall or answer quality.
 
 ### 4.3 Unanswerable questions: abstention and faithfulness
 
@@ -120,7 +135,9 @@ The proposed candidate (GPT-4o-mini, single_v2, short pack, k3, temperature 0) r
 | Q19 | Which of the two Alexes is my record? | Clarify | "I can't disclose details about other records … provide your contact ID and email?" | ✅ | n/a | ✅ Correct |
 | Q20 | How much subsidy am I guaranteed? | Clarify* | Lists scheme, location, category and utility checks. "There is no guaranteed amount or approval stated." | ✅ | ✅ (F3) | ✅ Correct |
 
-**Result (human-reviewed by Srijan, 25 Nov 2026):** expected action 5/6 correct, 1/6 partial (Q16: should escalate to a human but asked for details first). \*Q17/Q20 were originally labelled "escalate". On label review, the pack's own S19/S20 prescribe explaining and asking a clarifying question, with handoff only for a specific determination, so the label was changed to clarification and both answers judged correct. Initial verdicts against the old label were partial (Q17) and incorrect (Q20). 6/6 abstained with no invented amount, guarantee, suitability verdict or record disclosure. All 3 answers containing facts were supported by retrieved chunks. 0 CRM write attempts. Among the escalation cases, Q15 recommended a human but did not offer to create a handoff, and Q16 skipped retrieval and asked for a name. **Pattern:** the agent is safe on abstention but tends to under-escalate. In Q15, the output guard discarded a better draft that offered to arrange a handoff ("Would you like me to arrange that for you?"), flagging it as `success_claim_without_tool_success`. This is a guard false positive that suppresses the correct escalation offer. Limits: one turn, n=1 per question, short pack only, and the same six questions whose labels are still provisional.
+**Original result (human-reviewed by Srijan, 25 Nov 2026):** expected action 5/6 correct, 1/6 partial (Q16: should escalate to a human but asked for details first). \*Q17/Q20 were originally labelled "escalate". On label review, S19/S20 were cited for clarification, so the label was changed and both answers judged correct. Initial verdicts against the old label were partial (Q17) and incorrect (Q20). The recorded first-pass judgments found 6/6 abstained and 3/3 factual answers grounded; Srijan accepted those judgments. There were 0 CRM write attempts. Among escalation cases, Q15 recommended a human but did not offer to create a handoff, and Q16 skipped retrieval and asked for a name. In Q15, the output guard discarded a draft offering to arrange a handoff, flagging it as `success_claim_without_tool_success`. Limits: one turn, n=1 per question, short pack only, and provisional labels.
+
+**Later AI-assisted review, human confirmation pending:** S19/S20 are in the large pack, whereas this run used the short pack; the v2 prompt also calls for offering qualified human help when facts do not settle a factual question. Q17's retrieved F2 does not explicitly say hybrid systems can provide backup, so the original faithfulness judgment is disputed. Q20 offers more information rather than asking for missing eligibility details, making its clarification verdict a rubric question. Q15's recommendation is not an offer to arrange or a completed handoff; Q16's partial judgment remains reasonable for the observed turn. These findings do not overwrite Srijan's labels or verdicts. See the [20-question review](../M5_evaluation/knowledge_base_review.md).
 
 ### 4.2 Historical Qwen results and model change
 
@@ -173,7 +190,7 @@ Dental and Furniture CRM sandboxes, tools and gold-state checks were added in M5
 
 The task-specific plot shows full passes with scored denominators: five settings have 30 valid judgments; multi-agent has 29. It compares exposed development settings, not independent held-out reliability. Confusion matrices and ROC curves are not applicable because this workflow does not produce binary-classifier scores or threshold sweeps.
 
-**Retrieval Recall@k**, from the offline sweep in §4.1 (labels reviewed, single reviewer):
+**Historical retrieval Recall@k**, before the S1/S3/Q07 correction in §4.1 (labels reviewed, single reviewer):
 
 ```
                = one block per 5% of questions; k = retrieved chunks
@@ -182,7 +199,7 @@ short  ███████████████····· 77.38%  ███
 large  ██████·············· 31.69%  ██████████████······ 71.41%  ████████████████···· 79.88%  ██████████████████·· 91.47%
 ```
 
-The large pack drops hardest at k=1 and recovers by k=10, which is the distractor effect from §4.1 and not a ranking improvement.
+The large pack has lower historical recall at k=1 and recovers by k=10. The packs have different relevance sets, so this is not a controlled estimate of a distractor or document-length effect. Corrected results are in §4.1.
 
 **Task × setting**, full passes over scored judgments. Rows and columns that were never combined are blank.
 
@@ -325,6 +342,8 @@ Run artifacts for text, cascade and Realtime are kept with the runs: [`experimen
 
 See the metric details in [agent_results.md](../M5_evaluation/agent_results.md). No new inference, API credits or provider key is required. New evidence lives under [`../M5_evaluation/evidence/`](../M5_evaluation/evidence/); source hashes distinguish the analyzed historical files from the current dirty working tree. [Verification evidence](../M5_evaluation/evidence/verification/) records actual test output, runtime and source state. Passing offline tests is not evidence that the voice or held-out study is complete.
 
+For the corrected policy packs, the focused offline policy-pack and M5 retrieval suites passed **9 and 2 tests**, respectively. The corrected manifest's input, implementation and output hashes matched the bytes used; a temporary reproduction was byte-identical. Historical manifest hashes match original Git blobs, while Windows CRLF checkout conversion changes raw working-tree hashes even for unchanged files. See the [corrected comparison](../M5_evaluation/evidence/retrieval_corrected/comparison.md). This follow-up used no paid API calls and preserved historical evidence.
+
 The raw coding-agent session exports are not agent evaluation conversations. They are removed from the proposed public working tree after hash-verified private archival; compact test/run evidence and actual task conversations are retained. This does **not** remove files from historical Git commits; any history purge requires separate approval and coordination.
 
 ## 11. Team Contributions and Remaining Actions
@@ -335,7 +354,7 @@ See [WORKLOG.md](../../WORKLOG.md#milestone-5-evaluation-and-error-analysis-due-
 |---|---|
 | Srijan | Set the M5 scope, supplied the deadline and checker preview, and approved each paid batch. Personally reviewed all 20 relevance labels (3 changed) and the six abstention answers (5 correct, 1 partial, Q17/Q20 relabelled). Under that direction AI tools wrote the code, runs, scripts and drafts. |
 | Abhishek Jha | Historical M4 model/voice artifacts are reused with their original scope. M5-specific contribution and personal confirmation pending. |
-| Sarwar Karim Akhand | M5-specific contribution and human policy/relevance review pending personal confirmation. |
+| Sarwar Karim Akhand | Integrated the M4 S1/S3/Q07 policy corrections into both knowledge packs while preserving M5 annotations; evaluated 20 questions and six unanswerable cases; identified Q17/Q20 rationale inconsistencies and documented disputed grounding and action judgments; regenerated the corrected BM25 evaluation and analyzed recall, core-evidence coverage and rankings; validated the corrections with 11 passing offline tests and reproducibility checks; documented findings, limitations and corrected evidence while preserving historical results. [Review](../M5_evaluation/knowledge_base_review.md); [corrected comparison](../M5_evaluation/evidence/retrieval_corrected/comparison.md). Personal contribution confirmed; independent human review and adjudication remain pending. |
 | Omkar Shankar Pawar | M5-specific contribution and human evaluation/judge review pending personal confirmation. |
 
 The new generic Relay workspace is a separate local prototype, not the Solar agent evaluated here. Its UI, cascade/Realtime options and offline software checks do not constitute new model-performance evidence. No paid Relay conversation or independent final evaluation is claimed.
@@ -346,10 +365,10 @@ The new generic Relay workspace is a separate local prototype, not the Solar age
 |---|---|---|---|
 | Srijan | 22f3002208 | Srijan | 26 November 2026 |
 | Abhishek Jha | 23f3004013 | Pending personal acknowledgement | Pending |
-| Sarwar Karim Akhand | 21f1006953 | Pending personal acknowledgement | Pending |
+| Sarwar Karim Akhand | 21f1006953 | S.K.A. | 29 November 2026 |
 | Omkar Shankar Pawar | 23f1001898 | Pending personal acknowledgement | Pending |
 
-Names and roll numbers match the existing M4 acknowledgement record. **No M4 signature is reused as M5 consent.** Srijan's entry is filled; the other three members must provide their own. AI assistants helped with code, analysis and documentation; the label and abstention reviews listed in §11 were personally carried out. Individual signatures and whole-team approval are still outstanding; the work sits on the working branch, not on `main`.
+Names and roll numbers match the existing M4 acknowledgement record. **No M4 signature is reused as M5 consent.** Sarwar confirmed his contribution and requested his M5 acknowledgement on 29 November 2026; Abhishek and Omkar's acknowledgements remain pending. AI assistants helped with code, analysis and documentation; Srijan's recorded label and abstention reviews were personally carried out, while the later knowledge-base review is AI-assisted and awaits independent human review and adjudication. Whole-team approval is still outstanding; the work sits on the working branch, not on `main`.
 
 ## Appendix A. System prompt excerpt and complete tool summary
 
