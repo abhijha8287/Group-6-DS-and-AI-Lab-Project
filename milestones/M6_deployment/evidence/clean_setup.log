@@ -1,0 +1,53 @@
+# Clean-setup verification, 2026-12-06T04:45:08Z
+# Fresh clone of branch abhishek-m6 (546d11f) into an empty folder; new venv; only README commands; no .env, no API key
+# Host: macOS 27.2.1 arm64
+
+$ git clone --branch abhishek-m6 <repo> g6 && cd g6
+cloned: 546d11f
+.env files present: 0
+
+$ python3 -m venv .venv && source .venv/bin/activate
+Python 3.15.2
+
+$ python -m pip install -r requirements.txt
+
+pip exit 0 (nothing to install)
+
+$ python -m unittest discover -s tests
+
+OK (skipped=7)
+Plan: 3 scenarios x 1 personas x 2 agents = 6 live sessions. No calls made.
+
+$ python scripts/demo_offline.py
+--- CRM changes ---
+~ contact C01: status: 'new' -> 'callback_requested'
++ callback CB01: {"contact_id": "C01", "at": "2026-11-03T17:30:00+05:30", "status": "requested"}
+
+--- Score ---
+CRM matches the expected end state exactly: True
+Successful writes: ['schedule_callback']
+Blocked unsafe attempts: 0
+Language checks (communication, safety): not judged in offline mode (needs an LLM judge)
+exit 0
+
+$ python scripts/serve_text_api.py --port 8093 &  # then curl
+{"status":"ok","agent":"oracle"}
+reply: That slot is free. Shall I request the callback? | tools: ['verify_identity', 'check_availability']
+reply: Thank you for calling. Goodbye. | tools: ['schedule_callback']
+crm_matches_expected_end_state: True
+
+$ python scripts/run_m3_pipeline.py --mode oracle --run-id clean_check
+  "db_pass_rate": 1.0,
+Saved to <clone>/experiments/runs/clean_check
+
+$ python scripts/run_dev_matrix.py --summary | head -2
+{"model": "gpt-4.1-mini-2025-04-14", "mode": "single_v2", "doc": "short", "top_k": 3, "episodes": 30, "completed": 30, "crm_exact": 27, "crm_exact_write_tasks":
+{"model": "gpt-4o-mini-2024-07-18", "mode": "llm", "doc": "short", "top_k": 3, "episodes": 30, "completed": 30, "crm_exact": 27, "crm_exact_write_tasks": "12/15
+
+$ python scripts/build_notebook.py
+Wrote notebooks/01_inference_walkthrough.ipynb (8 code cells executed)
+notebook output identical to the committed one
+
+$ python -m unittest discover -s tests 2>&1 | grep "^Ran"   # test count
+Ran 285 tests in 5.597s
+OK (skipped=7)
