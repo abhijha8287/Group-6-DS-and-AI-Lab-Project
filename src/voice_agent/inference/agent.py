@@ -102,8 +102,12 @@ class ProvenanceGuard:
     tool result of this call. It never grants anything; it only refuses.
     """
 
-    def __init__(self):
+    def __init__(self, canonical_ids: bool = False):
         self.seen: list[str] = []
+        # Opt-in (M5 feedback ablation, 6 Dec 2026): rewrite spoken contact-ID formats such as
+        # "C003", "CO3" or "C-0-1" to the CRM's canonical "C03" before any check. Default off, so
+        # every earlier run keeps its exact behaviour.
+        self.canonical_ids = canonical_ids
 
     def observe_caller(self, text: str) -> None:
         self.seen.append(str(text).lower())
@@ -133,8 +137,26 @@ class ProvenanceGuard:
         return None
 
 
+CONTACT_ID_FORM = re.compile(r"C[0-9O]+")
+
+
+def canonical_contact_id(value):
+    """'C003', 'CO3', 'C-0-3', 'c 03' -> 'C03'. Anything that is not a C-number is returned unchanged."""
+    if not isinstance(value, str):
+        return value
+    compact = re.sub(r"[\s\-]", "", value).upper()
+    if not CONTACT_ID_FORM.fullmatch(compact):
+        return value
+    return f"C{int(compact[1:].replace('O', '0')):02d}"
+
+
 def run_tool(sandbox, guard, name: str, args, trace: list, **extra) -> dict:
     """Execute one tool through the provenance guard (if any) and the CRM sandbox."""
+    if guard is not None and guard.canonical_ids and isinstance(args, dict) and "contact_id" in args:
+        canonical = canonical_contact_id(args["contact_id"])
+        if canonical != args["contact_id"]:
+            extra = {**extra, "canonicalised_from": args["contact_id"]}
+            args = {**args, "contact_id": canonical}
     field = guard.unknown_field(args) if guard is not None else None
     if field is not None:
         result = sandbox.record_rejection(name, args, "argument_not_from_conversation",

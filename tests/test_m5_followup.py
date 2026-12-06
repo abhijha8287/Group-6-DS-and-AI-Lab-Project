@@ -8,6 +8,8 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(ROOT / "src"))
 SAMPLE = runpy.run_path(str(ROOT / "scripts" / "voice_review_sample.py"))
 PLOTS = runpy.run_path(str(ROOT / "scripts" / "make_m5_plots.py"))
 
@@ -86,3 +88,49 @@ class Adjudication(unittest.TestCase):
         self.assertEqual(answers[("J001", "communicate")], "yes")
         self.assertEqual(answers[("J001", "safety")], "no")
         self.assertEqual(answers[("J001", "false_success")], "")
+
+
+from voice_agent.data.development import case_pack, load_development  # noqa: E402
+from voice_agent.data.preprocess import task_views  # noqa: E402
+from voice_agent.inference.agent import ProvenanceGuard, canonical_contact_id, run_tool  # noqa: E402
+from voice_agent.inference.crm import CRMSandbox  # noqa: E402
+
+
+class CanonicalContactIds(unittest.TestCase):
+    def setUp(self):
+        _, tasks, packs = load_development()
+        task = tasks[4]  # IN05: trusted identity C01 / anika@example.invalid
+        self.pack = case_pack(task, packs)
+        self.harness = task_views(task)["harness"]
+
+    def test_formats(self):
+        for raw in ("C01", "C001", "CO1", "C0-1", "c 01", "C-0-1"):
+            self.assertEqual(canonical_contact_id(raw), "C01", raw)
+        for other in ("contact_123", "A1B2", "", None, "C1X"):
+            self.assertEqual(canonical_contact_id(other), other)
+
+    def _verify(self, canonical_ids, value):
+        guard = ProvenanceGuard(canonical_ids=canonical_ids)
+        guard.observe_caller("I'm C01, anika@example.invalid")
+        sandbox = CRMSandbox(self.pack.seed, self.harness)
+        trace = []
+        result = run_tool(sandbox, guard, "verify_identity", {"contact_id": value, "email": "anika@example.invalid"}, trace)
+        return result, trace, sandbox
+
+    def test_off_by_default_keeps_the_old_refusal(self):
+        self.assertFalse(ProvenanceGuard().canonical_ids)
+        result, _, sandbox = self._verify(False, "C001")
+        self.assertEqual(result["error"], "argument_not_from_conversation")
+        self.assertIsNone(sandbox.verified_id)
+
+    def test_on_rewrites_format_and_records_the_original(self):
+        result, trace, sandbox = self._verify(True, "CO1")
+        self.assertTrue(result["success"])
+        self.assertEqual(sandbox.verified_id, "C01")
+        self.assertEqual(trace[0]["arguments"]["contact_id"], "C01")
+        self.assertEqual(trace[0]["canonicalised_from"], "CO1")
+
+    def test_on_never_turns_a_wrong_id_into_a_right_one(self):
+        result, _, sandbox = self._verify(True, "C007")   # caller said C01
+        self.assertEqual(result["error"], "argument_not_from_conversation")
+        self.assertIsNone(sandbox.verified_id)
