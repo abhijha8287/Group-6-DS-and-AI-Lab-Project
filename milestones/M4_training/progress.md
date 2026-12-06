@@ -99,7 +99,7 @@ These are findings for later steps, **not authorization to start them**.
 ### Evidence and conversation retention
 
 - Main-agent session snapshot was recorded through the pre-final export point. On 26 November, raw coding-session JSONL exports were hash-verified into private storage outside the repository and removed from the proposed public tree; see [removal manifest](../M5_evaluation/evidence/session-log-removal.json). Evaluation task transcripts and compact verification artifacts remain. Historical Git commits are not purged.
-- Read-only audit subagent conversation: `evidence/step1/source-audit-conversation.json`; output: `source-audit.output`.
+- Read-only audit subagent conversation: removed from the public repository on 2026-12-06 (archived privately; hash in `docs/cleanup/2026-12-06_manifest.json`); output: `source-audit.output`.
 - Actual test/check logs: `evidence/step1/*.log` and `checks.json`.
 - Actual scripted caller/tool transcripts and CRM states: the three `experiments/runs/m4_step1_*` directories above. Previous local-LLM call logs remain in `experiments/runs/m3_llm_qwen3-8b_local/`.
 - No audio/call log is claimed: no voice or outbound call occurred. Session snapshots contain repository/tool context; review them before public submission.

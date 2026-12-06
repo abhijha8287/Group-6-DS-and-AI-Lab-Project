@@ -4,6 +4,6 @@ See the [M4 report](report.md) for recorded results, limitations, contributions 
 
 Follow the [detailed steps](STEP_BY_STEP_PROMPTS.md): what to check, what to change, which tests to run, and when to stop. Work through one step at a time and keep the actual agent conversations and experiment logs.
 
-See the [agent execution plan](AGENT_EXECUTION_PLAN.md) for phase tasks, prerequisites, deliverables, stop conditions, human approvals, and the proposed US$20 API budget.
+See the [step-by-step plan](STEP_BY_STEP_PROMPTS.md) for the step tasks, stop conditions and human approvals, and the [model and spending plan](model_and_spending_plan.md) for the US$20 API budget. (The earlier link pointed to an `AGENT_EXECUTION_PLAN.md` that was never committed.)
 
 The plan is a proposal, not evidence that experiments have been run.

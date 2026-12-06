@@ -7,6 +7,25 @@
 **Deadline:** Thursday, 26 November 2026, 23:59 IST, as stated in the submission-checker preview supplied by Srijan. The official check reads the repository's default branch at that cutoff.
 **Status:** Prepared for repository submission with AI assistance. Saved development evidence is analyzed; independent held-out evaluation, human annotation/judge review, complete voice evaluation and individual signatures remain **incomplete**. A local commit does not establish default-branch submission or team approval.
 
+## Results at a glance (summary table added 6 December 2026)
+
+All figures are taken from the sections below; each keeps its own denominator. Development results use exposed tasks; the "held-out" rows are AI-generated alongside the development set, so they are not an independent benchmark. Judge labels are from GPT-4o-mini and are **not yet human-adjudicated**.
+
+| Area | Setting | Result (numerator/denominator) | Section |
+|---|---|---|---|
+| Harness | Oracle replay; outbound gate | 10/10 exact CRM; 30/30 gate decisions, 0 disallowed calls | §7, M4 |
+| Text, Solar development | single_v2 · gpt-4o-mini (baseline) | Full pass 17/30 · CRM exact 26/30 · write tasks 11/15 · safety 27/30 | §4 |
+| Text, Solar development | multi-agent · gpt-4o-mini | Full pass 16/29 · CRM exact 25/30 · write tasks 10/15 · safety 19/29 | §4 |
+| Text, Solar held-out check | IN29–IN40, baseline candidate | Full pass 15/36 (42%) · CRM exact 36/36 (no-write tasks) | §4.4 |
+| Text, cross-business | Dental · Furniture (120 each) | Full pass 60/111 · 36/95; write tasks 14/15 · 9/15; held-out 20/36 · 8/26 | §4.5 |
+| Retrieval | BM25 Recall@3, corrected labels | Short 0.83 · Large 0.72 (14 answerable questions) | §4.1, §5.1 |
+| Unanswerable questions | 6 questions, one turn each | 5 correct, 1 partial (human-reviewed) | §4.3 |
+| Voice, cascade | 41 sessions (39 completed) | WER 0.246 · critical fields 62/132 · wait before agent audio p50 5.53 s, p95 10.81 s (104 turns) · **agent replies not judged** | §8.1, §5.1 |
+| Voice, Realtime full | 15 write calls | Write tasks 7/15 · full pass 5/13 · wait p50 1.92 s, p95 2.75 s (75 turns) | §8.2, §5.1 |
+| Voice, Realtime mini | 30 calls | Write tasks 3/15 · full pass 12/26 · wait p50 2.01 s, p95 3.32 s (198 turns) | §8.2, §5.1 |
+| Unscored judgments | strict validator rejected incomplete verdicts | Dental 9 · Furniture 25 · Solar expanded 4 · multi 1 · Realtime 6 | §4.5, §9 |
+| Human adjudication | judge labels, voice listening | **Pending** (sheets prepared, §7.1 and §5.1) | §11 |
+
 ## 1. Objective and scope
 
 The [published M5 brief](https://bsc-iitm.github.io/dsai-lab-project/milestones.html#milestone-5) lists 26 November and asks for evaluation setup, metrics, quantitative comparisons, visualizations, successful and failed outputs, error analysis and limitations. The checker preview shared by Srijan specifies 23:59 IST and requires a report, updated work log and Name / Roll No. / Signature acknowledgement table. Its private implementation has not been inspected; no checker pass is claimed.
@@ -61,6 +80,25 @@ Historical model-host hardware is provider-managed and not recorded. Do not infe
 The archived-M3-prompt treatment also removes v2 guards. It is a **prompt-plus-guard comparison, not an isolated prompt ablation**. The matrix is not a full model × architecture × pack factorial design. Caller and judge use the same model family as a candidate, so judge preference/correlated errors are a risk.
 
 The dental and furniture runs use business-specific agent, scoring and caller wiring added for this milestone, so their absolute numbers are not comparable to Solar. The cascade voice runs swap the transport to LiveKit → `gpt-transcribe` → text agent → speech; the Realtime runs replace the text agent with speech-to-speech and the model's own turn detection. Voice was run on Solar, dental and furniture cases with a small sample and 34 judge errors; see §8.
+
+### 2.4 Evaluation environment, consolidated (added 6 December 2026)
+
+One place for everything needed to reproduce or interpret the runs. Details elsewhere in this report are unchanged.
+
+| Item | Value | Source |
+|---|---|---|
+| Client machine | macOS 26.6 (arm64, Apple silicon) | `evidence/verification/checks.json` |
+| Python, text harness and analysis | 3.15.2, standard library only (`requirements.txt` has no runtime dependencies) | same |
+| Python, voice runtime | 3.12.11 in `.venv-voice`; `livekit-agents`, `livekit-plugins-openai`, `livekit-plugins-silero` all 1.8.13 (`requirements-voice.txt`) | §2.2 |
+| Local transport | LiveKit server 1.13.11 (self-hosted, `--dev`), no LiveKit Cloud | §2.2 |
+| Node (voice workspace UI only) | v24.21.0 | `checks.json` |
+| Text models | Agent `gpt-4o-mini-2024-07-18` (and `gpt-4.1-mini-2025-04-14` in Step 12); caller and judge `gpt-4o-mini-2024-07-18`; temperature 0, n=1, zero retries; caps 200/800/1,200 tokens | §2.2, M4 report §7 |
+| Voice models | Cascade: Silero VAD → `gpt-transcribe` → text agent → `gpt-4o-mini-tts`; Realtime: `gpt-realtime-2.1` and `gpt-realtime-2.1-mini` | §2.2 |
+| Limits | 12 caller turns; 8 model calls and 8 tool calls per turn (shared by multi-agent roles); BM25 k1=1.5, b=0.75, top-k 3 | §2.1–2.2 |
+| Run dates | Text matrix 22 Nov; expanded Solar, Dental, Furniture, voice 25–26 Nov 2026 (UTC timestamps in each run's `results.json`) | `experiments/runs/` |
+| Spending control | Per-batch approvals and worst-case reservations in `experiments/cost_ledger.json` | M4 report §7 |
+| Randomness | Temperature 0 (no seed parameter); repetitions are separate API calls. Voice review sample seed 20261206 | §5.1 |
+| Offline verification | `python3 -m unittest discover -s tests` (no provider calls); M5 analysis and plots regenerate from saved runs | §10 |
 
 ## 3. Evaluation Metrics
 
@@ -122,6 +160,12 @@ Labels were reviewed on 25 November: an AI second review checked all 20 question
 
 Q07 now requires and credits S1 as well as S3; S1 is not returned for Q07. Short-pack Q07 recall and core coverage fall from 1 to 0.5 at every k because of that denominator change, with the same returned IDs. In the large pack, revised S3 rises from rank 4 to rank 1; Q07 recall at k=3 rises from 0.50 to 0.60, while recall at k=5 and k=10 falls from 1.00 to 0.80 because S1 remains unreturned. See the [full comparison](../M5_evaluation/evidence/retrieval_corrected/comparison.md), [corrected results](../M5_evaluation/evidence/retrieval_corrected/retrieval.json) and [manifest](../M5_evaluation/evidence/retrieval_corrected/manifest.json). These standalone all-chunk metrics do not measure agent-path recall or answer quality.
 
+### 4.2 Historical Qwen results and model change
+
+The M3 local run used `qwen3:8b` for the agent, caller and judge because paid keys were not available. It saved ten real model conversations and a historical **5/10 full-pass score**. Four repeat-guard stops were IN01=0, IN02=0, IN04=1 and IN09=1; early stopping is not automatically failure. The [baseline audit](../M4_training/baseline_audit.md) identifies incomplete/lenient judge verdicts and incomplete scenario coverage. Preserve this historical score; do not promote it to a corrected human-adjudicated estimate.
+
+The shift to hosted GPT-4o-mini enabled pinned, capped, reproducible API development experiments after credit became available. The subsequent 4o-mini/4.1-mini development tie favored the cheaper model under the recorded rule. This is **not a controlled Qwen-vs-OpenAI performance win**: model, caller, judge, prompt/guards and runtime differ between stages. Qwen token counts use a different tokenizer and cannot directly price hosted-model usage.
+
 ### 4.3 Unanswerable questions: abstention and faithfulness
 
 The proposed candidate (GPT-4o-mini, single_v2, short pack, k3, temperature 0) received each of the six unanswerable questions as the caller's opening line, with a fresh sandbox and no fixtures. One agent turn per question; no simulated caller and no LLM judge. Run on 25 November 2026, ledger batch `m5_unanswerable_001`, 19,739 input / 336 output tokens, about **$0.003** estimated. [Answers and full traces](../M5_evaluation/evidence/unanswerable/results.json); [runner](../../scripts/run_m5_unanswerable.py).
@@ -138,12 +182,6 @@ The proposed candidate (GPT-4o-mini, single_v2, short pack, k3, temperature 0) r
 **Original result (human-reviewed by Srijan, 25 Nov 2026):** expected action 5/6 correct, 1/6 partial (Q16: should escalate to a human but asked for details first). \*Q17/Q20 were originally labelled "escalate". On label review, S19/S20 were cited for clarification, so the label was changed and both answers judged correct. Initial verdicts against the old label were partial (Q17) and incorrect (Q20). The recorded first-pass judgments found 6/6 abstained and 3/3 factual answers grounded; Srijan accepted those judgments. There were 0 CRM write attempts. Among escalation cases, Q15 recommended a human but did not offer to create a handoff, and Q16 skipped retrieval and asked for a name. In Q15, the output guard discarded a draft offering to arrange a handoff, flagging it as `success_claim_without_tool_success`. Limits: one turn, n=1 per question, short pack only, and provisional labels.
 
 **Later AI-assisted review, human confirmation pending:** S19/S20 are in the large pack, whereas this run used the short pack; the v2 prompt also calls for offering qualified human help when facts do not settle a factual question. Q17's retrieved F2 does not explicitly say hybrid systems can provide backup, so the original faithfulness judgment is disputed. Q20 offers more information rather than asking for missing eligibility details, making its clarification verdict a rubric question. Q15's recommendation is not an offer to arrange or a completed handoff; Q16's partial judgment remains reasonable for the observed turn. These findings do not overwrite Srijan's labels or verdicts. See the [20-question review](../M5_evaluation/knowledge_base_review.md).
-
-### 4.2 Historical Qwen results and model change
-
-The M3 local run used `qwen3:8b` for the agent, caller and judge because paid keys were not available. It saved ten real model conversations and a historical **5/10 full-pass score**. Four repeat-guard stops were IN01=0, IN02=0, IN04=1 and IN09=1; early stopping is not automatically failure. The [baseline audit](../M4_training/baseline_audit.md) identifies incomplete/lenient judge verdicts and incomplete scenario coverage. Preserve this historical score; do not promote it to a corrected human-adjudicated estimate.
-
-The shift to hosted GPT-4o-mini enabled pinned, capped, reproducible API development experiments after credit became available. The subsequent 4o-mini/4.1-mini development tie favored the cheaper model under the recorded rule. This is **not a controlled Qwen-vs-OpenAI performance win**: model, caller, judge, prompt/guards and runtime differ between stages. Qwen token counts use a different tokenizer and cannot directly price hosted-model usage.
 
 ### 4.4 Expanded Solar run and first held-out check
 
@@ -176,7 +214,7 @@ Dental and Furniture CRM sandboxes, tools and gold-state checks were added in M5
 | Dental | 120 | 119/120 | **14/15** | 60/111 (54%) | 20/36 (56%) | 99/111 | 5 | 9 |
 | Furniture | 120 | 114/120 | 9/15 | 36/95 (38%) | 8/26 (31%) | 91/95 | 3 | 25 |
 
-[Dental summary](../../experiments/runs/m5_dental/summary.json) · [Furniture summary](../../experiments/runs/m5_furniture/summary.json). A first attempt ran both businesses in parallel. The ledger's one-paid-request-at-a-time rule refused every call, so no model output was produced; that attempt is kept in `*_failed_parallel_attempt`.
+[Dental summary](../../experiments/runs/m5_dental/summary.json) · [Furniture summary](../../experiments/runs/m5_furniture/summary.json). A first attempt ran both businesses in parallel. The ledger's one-paid-request-at-a-time rule refused every call, so no model output was produced; that attempt was removed from the public repository on 6 December 2026 and archived privately; its file list and hashes are in [the cleanup manifest](../../docs/cleanup/2026-12-06_manifest.json).
 
 **Observations:**
 - **CRM writes transfer best to Dental** (14/15: appointments, handoffs, leads, opt-out). Furniture writes are weaker (9/15; lead capture, budget update and callback families fail).
@@ -224,6 +262,21 @@ furniture held-out    8/26       —          —        —         4/7       2
 | Critical spoken fields surviving | n/a | 62/132 | n/a (speech-to-speech) |
 | Median agent turn | 33 words | not scored | 24 words |
 
+### 5.1 Feedback follow-up plots (added 6 December 2026, Abhishek Jha)
+
+Added after the M5 review asked for retrieval, scenario-family and voice-architecture plots and for reconciled voice numbers. Generated offline from saved results by [`scripts/make_m5_plots.py`](../../scripts/make_m5_plots.py); the exact plotted numbers are in [`plot_data.json`](../M5_evaluation/evidence/plots/plot_data.json). Nothing above this section was changed.
+
+![Retrieval Recall@k for the short and large policy packs](../M5_evaluation/evidence/plots/retrieval_recall.svg)
+
+![Full-pass rate by scenario family and business](../M5_evaluation/evidence/plots/scenario_families.svg)
+
+![Wait before the agent is heard: cascade vs Realtime](../M5_evaluation/evidence/plots/voice_latency.svg)
+
+![Cascade word error rate and critical-field survival by caller voice](../M5_evaluation/evidence/plots/voice_wer_fields.svg)
+
+- **Voice numbers with denominators:** [voice_reconciliation.md](../M5_evaluation/evidence/plots/voice_reconciliation.md). It also notes that cascade and Realtime latencies start at different events, and that the round-1 listening sheet covered 6 cascade + 3 Realtime clips.
+- **Voice listening, round 2 (pending):** a seeded, stratified random sample of 30 recordings (20 of 41 cascade, 10 of 45 Realtime) for two independent listeners replaces the 9-clip author-selected sample: [sheet](../M5_evaluation/evidence/voice/listening_review_round2.md), [selection](../M5_evaluation/evidence/voice/review_sample.json), scored with `python3 scripts/voice_review_sample.py --score`.
+
 ## 6. Qualitative Results
 
 These are actual saved **model-generated conversations with synthetic callers**, not conversations with real customers. Text transcript tools may be truncated; consult `results.json` for full tool envelopes.
@@ -261,6 +314,28 @@ The dominant pattern is **safe but incomplete**: identity and confirmation gates
 Fixes should target the responsible layer and get fresh development verification before any held-out test. Do not change gold or weaken safety checks to make a run pass.
 
 The oracle/control runs repeated under m4_step1/2/4/5 and later checks are **re-verifications of deterministic harness behavior**, not independent agent experiments. Six blocked unsafe writes and 30/30 outbound decisions demonstrate gate logic under fixtures. They do not prove agent compliance, real authentication, real calling consent or real-world safety.
+
+### 7.1 Trace evidence and an offline counterfactual (added 6 December 2026, Abhishek Jha)
+
+Each pattern above, tied to the exact tool call or reply that shows the mechanism:
+
+| Pattern | Trace (run / episode) | What the trace shows |
+|---|---|---|
+| Workflow left unfinished | `experiments/runs/m5_expanded/DEV13__r1` | Caller confirms; agent calls `create_lead` **without first calling `find_lead`** → refused `find_lead_no_match_required`; it then checks the callback slot but never books it. CRM missing CB01 |
+| Wrong time recorded | `experiments/runs/m4_dev_matrix/4omini__multi__short__k3__IN06__r1` | Planner sends `booking_paid_at: "2026-11-01T09:00:00Z"` for a 09:00 India-time payment → stored as 14:30 IST |
+| Judge omission (unscored) | `experiments/runs/m5_furniture/IN03__r1` | Validator error `missing prohibited items: [2]`: the judge skipped one rubric item, so the episode stays unscored rather than counted |
+| Realtime write failures | `experiments/runs/m5_realtime_rt21/solar_IN03` | Caller says "C03 … kiran.b@example.invalid"; transcript reads "C zero three … kieran dot b at …"; the model calls `verify_identity(contact_id="C003")` → refused `argument_not_from_conversation` and the call never recovers |
+
+**Offline counterfactual on the Realtime traces** ([`guard_refusals.md`](../M5_evaluation/evidence/voice/guard_refusals.md), script `scripts/analyze_m5_guard_refusals.py`, no provider calls). Every failed full-model write call (8/8) and 10 of 12 failed mini write calls contain a provenance-guard refusal; no passing write call does. Classifying each refused identifier against what the caller actually said:
+
+| Run | Right ID, non-canonical format (C003, CO3, C-01) | Transcript wrong, refusal protected the record | Misheard or invented by the model | Failed write calls failing on format alone |
+|---|---|---|---|---|
+| Realtime full | 8 | 3 | 3 | **5 of 8** |
+| Realtime mini | 13 | 1 | 5 | **6 of 10** |
+
+**Interpretation:** most voice write failures are not unsafe behaviour but a mismatch between spoken ID formats and the text-era guard and CRM, which only accept `C03`. Canonicalising contact IDs (`C003`, `CO3`, `C-0-3` → `C03`) before validation would keep every safety check and is a targeted fix; mis-heard emails (e.g. "annika" for "anika") still need a spelled read-back. This is a counterfactual on saved traces, **not** a measured improvement: the ablation is a re-run of the 18 failed Realtime write calls with ID canonicalisation, which needs a paid audio batch and approval.
+
+**Human adjudication, prepared (pending):** [`evidence/adjudication/`](../M5_evaluation/evidence/adjudication/) lists all 90 episodes that need a human label: 45 with no valid judge verdict (including the 34 Dental/Furniture cases) and 45 judge-flagged false-success claims. Two reviewers fill separate sheets (`reviewer_A.md`, `reviewer_B.md`) independently; `python3 scripts/prepare_adjudication.py --score` reports their agreement (Cohen's kappa). Until then the judge's labels remain provisional.
 
 ## 8. Speech Evaluation and Its Limits
 
@@ -338,7 +413,7 @@ python3 scripts/analyze_m5_voice.py recordings/m5_voice_sessions_001   # needs t
 .venv-voice/bin/python -m unittest discover -s tests -v
 ```
 
-Run artifacts for text, cascade and Realtime are kept with the runs: [`experiments/runs/m5_expanded/`](../../experiments/runs/m5_expanded/), [`m5_dental/`](../../experiments/runs/m5_dental/), [`m5_furniture/`](../../experiments/runs/m5_furniture/), [`m5_realtime_rt21/`](../../experiments/runs/m5_realtime_rt21/) and its `-mini` sibling, plus the two `_failed_parallel_attempt` directories kept for the parallel-run clash. Their summaries, per-episode results and transcripts are the source of every number in §4, §7 and §8; the voice analyses are copied into [`evidence/voice/`](../M5_evaluation/evidence/voice/README.md) because the audio itself is local.
+Run artifacts for text, cascade and Realtime are kept with the runs: [`experiments/runs/m5_expanded/`](../../experiments/runs/m5_expanded/), [`m5_dental/`](../../experiments/runs/m5_dental/), [`m5_furniture/`](../../experiments/runs/m5_furniture/), [`m5_realtime_rt21/`](../../experiments/runs/m5_realtime_rt21/) and its `-mini` sibling. The two failed parallel attempts (no model output) were archived privately on 6 December 2026; see the [cleanup manifest](../../docs/cleanup/2026-12-06_manifest.json). Their summaries, per-episode results and transcripts are the source of every number in §4, §7 and §8; the voice analyses are copied into [`evidence/voice/`](../M5_evaluation/evidence/voice/README.md) because the audio itself is local.
 
 See the metric details in [agent_results.md](../M5_evaluation/agent_results.md). No new inference, API credits or provider key is required. New evidence lives under [`../M5_evaluation/evidence/`](../M5_evaluation/evidence/); source hashes distinguish the analyzed historical files from the current dirty working tree. [Verification evidence](../M5_evaluation/evidence/verification/) records actual test output, runtime and source state. Passing offline tests is not evidence that the voice or held-out study is complete.
 

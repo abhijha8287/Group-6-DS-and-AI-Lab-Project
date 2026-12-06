@@ -22,14 +22,16 @@ Instructors/TAs with access: @PulkitMangal09, @AlapeAniruddha
 | Problem statement (with score) | [problem_statement/problem_statement.md](problem_statement/problem_statement.md) | ✅ |
 | M1: Problem & literature review | [milestones/M1_problem_literature/report.md](milestones/M1_problem_literature/report.md) | ✅ Submitted |
 | M1: Slides | [milestones/M1_problem_literature/slides.pdf](milestones/M1_problem_literature/slides.pdf) | ✅ |
-| M2: Dataset report | [milestones/M2_dataset/report.md](milestones/M2_dataset/report.md) | In progress (human review pending) |
+| M2: Dataset report | [milestones/M2_dataset/report.md](milestones/M2_dataset/report.md) | ✅ Submitted 29 Oct |
 | M2: Dataset files | [milestones/M2_dataset](milestones/M2_dataset) | Synthetic data, validators, splits |
-| M3: Architecture report | [milestones/M3_architecture/report.md](milestones/M3_architecture/report.md) | In review |
-| M3: Slides | [milestones/M3_architecture/slides.pdf](milestones/M3_architecture/slides.pdf) | Draft for review meeting |
-| M4: Development report | [milestones/M4_training/report.md](milestones/M4_training/report.md) | Text candidates and exploratory runs recorded; review, voice and held-out pending |
-| M4: Slides | [milestones/M4_training/slides.pdf](milestones/M4_training/slides.pdf) | Draft for review meeting |
-| M5: Evaluation | [milestones/Milestone-5/Milestone-5.md](milestones/Milestone-5/Milestone-5.md) | Submission report and evidence prepared; personal signatures, human review, held-out and voice completion pending |
-| M6: Deployment | [milestones/M6_deployment](milestones/M6_deployment) | Upcoming |
+| M3: Architecture report | [milestones/M3_architecture/report.md](milestones/M3_architecture/report.md) | ✅ Submitted 5 Nov |
+| M3: Slides | [milestones/M3_architecture/slides.pdf](milestones/M3_architecture/slides.pdf) | ✅ |
+| M4: Development report | [milestones/M4_training/report.md](milestones/M4_training/report.md) | ✅ Submitted (first version 19 Nov; Steps 9–14 update 22 Nov) |
+| M4: Slides | [milestones/M4_training/slides.pdf](milestones/M4_training/slides.pdf) | ✅ |
+| M5: Evaluation report | [milestones/Milestone-5/Milestone-5.md](milestones/Milestone-5/Milestone-5.md) | ✅ Submitted 26 Nov; reviewer feedback being addressed (see [feedback checklist](milestones/M5_evaluation/feedback_checklist.md)) |
+| M5: Slides and evidence | [milestones/M5_evaluation](milestones/M5_evaluation) | Slides (`slides.md`), plots, voice and retrieval evidence |
+| M6: Deployment | [milestones/M6_deployment](milestones/M6_deployment) | In progress, due 10 Dec |
+| Repository cleanup log | [docs/cleanup/README.md](docs/cleanup/README.md) | Removed files are listed with hashes |
 | Work log / contributions | [WORKLOG.md](WORKLOG.md) | Updated every milestone |
 | Architecture | [docs/architecture.md](docs/architecture.md) | Links to M3 diagrams |
 | Experiment log | [experiments/EXPERIMENT_LOG.md](experiments/EXPERIMENT_LOG.md) | Run history and comparisons |
