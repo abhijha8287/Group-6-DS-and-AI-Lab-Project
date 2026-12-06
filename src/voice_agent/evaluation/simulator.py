@@ -14,8 +14,8 @@ STOP = "###STOP###"
 THINK = re.compile(r"<think>.*?</think>", re.S)
 
 
-def caller_prompt(caller: dict) -> str:
-    return f"""You are role-playing a CALLER phoning a solar business. You are not an assistant.
+def caller_prompt(caller: dict, business: str = "solar business") -> str:
+    return f"""You are role-playing a CALLER phoning a {business}. You are not an assistant.
 Persona: {caller['persona']}
 Your goal and limits: {caller['goal']}
 Facts you know (give each one only when the agent asks for it; never invent other facts):
@@ -31,9 +31,9 @@ Rules:
 
 
 class LLMCaller:
-    def __init__(self, client, caller: dict):
+    def __init__(self, client, caller: dict, business: str = "solar business"):
         self.client = client
-        self.messages = [{"role": "system", "content": caller_prompt(caller)}]
+        self.messages = [{"role": "system", "content": caller_prompt(caller, business)}]
         self.usage = {"input_tokens": 0, "output_tokens": 0, "llm_calls": 0}
 
     def reply(self, agent_text: str) -> str:

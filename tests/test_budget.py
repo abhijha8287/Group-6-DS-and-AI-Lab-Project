@@ -218,3 +218,22 @@ class BudgetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RealtimeCostTests(unittest.TestCase):
+    def test_realtime_usage_prices_text_audio_and_cache_separately(self):
+        from decimal import Decimal
+        from voice_agent.models.budget import _usage_cost
+        model = {"input_usd_per_million": "10", "output_usd_per_million": "20", "max_input_tokens": 32000,
+                 "detailed_pricing": {"text_input": "0.60", "text_cached": "0.06", "text_output": "2.40",
+                                      "audio_input": "10", "audio_cached": "0.30", "audio_output": "20"}}
+        detail = {"input_token_details": {"text_tokens": 1000, "audio_tokens": 200,
+                                          "cached_tokens_details": {"text_tokens": 800, "audio_tokens": 100}},
+                  "output_token_details": {"text_tokens": 10, "audio_tokens": 90}}
+        cost = _usage_cost({"prompt_tokens": 1200, "completion_tokens": 100, "realtime": detail}, model, 1200)
+        expected = (200 * Decimal("0.60") + 800 * Decimal("0.06") + 100 * Decimal("10") + 100 * Decimal("0.30")
+                    + 10 * Decimal("2.40") + 90 * Decimal("20")) / Decimal(1_000_000)
+        self.assertEqual(cost, expected)
+        # Without details the conservative single (audio) rate applies.
+        self.assertEqual(_usage_cost({"prompt_tokens": 1200, "completion_tokens": 100}, model, 1200),
+                         (1200 * Decimal("10") + 100 * Decimal("20")) / Decimal(1_000_000))

@@ -67,7 +67,7 @@ Status: partial milestone; text reliability, development fixtures, measurement p
 | Member | Contributions | Approx. hours |
 |---|---|---|
 | Srijan (S.) | Directed the AI-assisted M4 workflow and scope decisions; selected local LiveKit with direct OpenAI Realtime as the future voice direction; approved two capped read-only text diagnostics; selected development-only preparation and deferred protected holdout; requested preparation of the M4 report, worklog and his acknowledgement. Selected policy self-review, but that review remains pending. Implementation, tests, fixtures, technical reviews and document drafts were AI-assisted, not claimed as manually authored code. | Not recorded |
-| Abhishek Jha (A.J.) | M4 contribution details and personal confirmation pending. | Not recorded |
+| Abhishek Jha (A.J.) | Steps 9–10 and 12–14 on branch `abhishek-m4` (22 Nov 2026): directed and reviewed the AI-assisted corrected single agent (prompt v2, provenance guard, output check) and multi-agent candidate (coordinator + knowledge, qualification and CRM-planner specialists), 25 new tests and saved prompt/config artifacts; found and fixed four defects via smoke runs; set up the OpenAI key/credit and diagnosed the quota failure; approved each paid batch and the model-selection rule; ran the development matrix (180 episodes, about $0.90); prepared the voice cost/time proposal, the M4 report update and slides. Personal confirmation pending. | Not recorded |
 | Sarwar Karim Akhand (S.K.A.) | M4 contribution details and personal confirmation pending. | Not recorded |
 | Omkar Shankar Pawar (O.S.P.) | M4 contribution details and personal confirmation pending. | Not recorded |
 
@@ -78,3 +78,32 @@ Status: partial milestone; text reliability, development fixtures, measurement p
 - Human judge adjudications, source/policy/relevance review, other members' contributions/signatures and final submission verification remain pending. No hours, meetings, completed human reviews or other members' signatures are inferred from AI-generated artifacts.
 
 Historical milestone entries are unchanged. AI tools assisted code, tests, synthetic data, reviews and documentation; passing checks and AI review do not constitute human semantic approval or completed voice/architecture evaluation.
+
+## Milestone 5: Evaluation and Error Analysis (due 26 Nov 2026)
+
+Status: Prepared for repository submission with AI assistance. See the [M5 report](milestones/Milestone-5/Milestone-5.md), [feedback checklist](milestones/M5_evaluation/feedback_checklist.md). The checker preview shared by Srijan specifies **26 November 2026, 23:59 IST**, on the default branch. Srijan carried out the human review of the relevance labels and of the six abstention answers on 25 Nov; individual signatures remain pending.
+
+| Member | Evidence-backed contribution/status | Approx. hours |
+|---|---|---|
+| Srijan (S.) | Set the M5 scope from the M4 feedback, supplied the deadline and checker preview, and approved every paid batch (six unanswerable questions ~$0.003; Solar development and held-out runs; dental and furniture; cascade voice; Realtime mini and full). Personally reviewed all 20 relevance labels and decided the 3 flagged changes; personally reviewed the six abstention answers and judged 5 correct, 1 partial, relabelling Q17/Q20 to clarification. Under that direction AI tools wrote the code, runs, analysis scripts, evidence and drafts. | Not recorded |
+| Abhishek Jha (A.J.) | M5-specific contribution and personal confirmation pending. Prior M4 development/voice artifacts are reused with their historical scope; reuse does not establish a new personal M5 action. | Not recorded |
+| Sarwar Karim Akhand (S.K.A.) | Integrated the M4 S1/S3/Q07 policy corrections into both knowledge packs while preserving M5 annotations; evaluated 20 questions and six unanswerable cases; identified Q17/Q20 rationale inconsistencies and documented disputed grounding and action judgments; regenerated the corrected BM25 evaluation and analyzed recall, core-evidence coverage and rankings; validated the corrections with 11 passing offline tests and reproducibility checks; documented findings, limitations and corrected evidence while preserving historical results.  | Not recorded |
+| Omkar Shankar Pawar (O.S.P.) | M5-specific contribution, evaluation/judge review and personal confirmation pending. Suggested evaluation presentation ownership is not evidence of participation. | Not recorded |
+
+### Submission preparation, 26 November 2026
+
+- Added the full report at `milestones/Milestone-5/Milestone-5.md`, matching the checker preview's path convention. The old report path links to it.
+- Added explicit Evaluation Setup, Evaluation Metrics, Quantitative Results, Evaluation Visualizations, Qualitative Results, Error Analysis, Observations & Limitations and Acknowledgement sections.
+- Embedded the actual saved full-pass chart. Kept provisional labels, invalid-judgment denominators, unscored calls, unscored voice replies and AI assistance explicit.
+- Added the required Name / Roll No. / Signature table using existing recorded roll numbers. Srijan's entry is filled; the other three remain pending, and prior M4 initials are not reused.
+- Kept the offline evidence and reproduction scripts with the submission. Relay remains a separate local prototype, with paid calls disabled by default, and no claim that it achieved the reported research scores.
+- Added the business modules (dental, furniture) with their own tools, sandboxes, cases and oracles; the deterministic oracle completes all 40 cases per business, and both were run to a hash-frozen held-out split (20/36, 8/26).
+- Added the cascade voice runs (41 recorded sessions, four caller voices) and the Realtime harness with its mini and full runs; the Realtime ledger cost was overstated 5× and corrected. The cascade agent replies were not judged.
+- Rewrote the report's error analysis around the observed patterns and its speech section around the new measurements, including the 34 judge-unscored calls. Srijan listened to nine clips (six cascade, three Realtime) and the verdicts are saved in `evidence/voice/listening_review.md`; that sample is what the report claims, not coverage of all 41 sessions.
+- Fixed the browser delivery boundary: a reply is only acknowledged once frames have actually left the speaker graph (AudioWorklet counter plus a `PlaybackGate`), so elapsed silence can no longer acknowledge a stalled reply. Client regression tests cover it in `deployment/app/voice-client.test.mjs`. The earlier M4 slide binaries and the ledger edits are also in this branch rather than left pending.
+
+### M5 feedback follow-up, 6 December 2026 (after the M5 deadline; branch `abhishek-m6-cleanup`)
+
+| Member | Contribution | Approx. hours |
+|---|---|---|
+| Abhishek Jha (A.J.) | Repository cleanup from the M5 review: archived the remaining raw agent-conversation exports, both failed parallel-attempt runs and a stray PowerPoint lock file outside the repository with a hash manifest (`docs/cleanup/`); added `.gitattributes` to stop line-ending hash mismatches; updated the README status table; fixed the last broken report link. Evaluation follow-up: seeded stratified random voice-review sample (30 clips, two independent listeners, agreement script); retrieval, scenario-family and voice-architecture plots and a reconciled voice-number table; offline trace analysis showing that 5/8 failed full-model Realtime write calls failed only on spoken contact-ID format (`C003`, `CO3`) under the provenance guard; human adjudication sheets for 90 episodes (45 unscored, 45 false-success flags); M5 report summary table, section order, consolidated environment and trace evidence. AI-assisted; listening and adjudication themselves are still to be done by people. Personal confirmation pending. | Not recorded |

@@ -1,0 +1,134 @@
+# Relay: voice agent workspace
+
+A separate Next.js 16 / React 19 application for small businesses to configure and test voice assistants. It is industry-neutral and does not replace the Vite/M4 demo in `deployment/app`.
+
+**Current scope:** working local SaaS-style builder with browser-saved drafts and a real LiveKit session integration. Not a publicly deployable multi-tenant SaaS. Live calls are disabled by default and were not run during implementation.
+
+## What works
+
+- Create up to 20 agent drafts; edit names, business information, instructions and greeting.
+- Add plain-text business knowledge; no arbitrary URL crawling or file upload.
+- Choose **single-agent cascade** or **GPT Realtime** and a supported voice.
+- Save drafts and preferred engine explicitly in this browser; validate recovered data and preserve corrupted storage until explicit reset.
+- Server-side room-scoped tokens, explicit worker dispatch, microphone consent, remote audio rendering and transient captions through LiveKit.
+- Microphone mute, speaker-unlock control, end call, three-minute session deadline, and actual session metadata in page memory.
+- Responsive workspace, keyboard controls and reduced-motion support. No fabricated calls or analytics.
+
+## Run the workspace without paid calls
+
+Node 24 is used for tests; Next.js itself requires a supported Node version. From this directory:
+
+```sh
+npm ci --ignore-scripts
+cp .env.example .env.local
+npm run dev
+```
+
+Open **http://127.0.0.1:3000**. Keep `RELAY_VOICE_ENABLED=false`. Draft creation, knowledge, model selection and saving work without LiveKit or an API key. The setup guide explains why the call button is disabled.
+
+If port 3000 is occupied:
+
+```sh
+RELAY_APP_ORIGIN=http://127.0.0.1:3001 npm run dev -- --port 3001
+```
+
+Use the exact configured loopback origin. Mutating session requests require a matching Origin and Host. `localhost` and `127.0.0.1` are different browser storage/origins.
+
+## Voice architecture
+
+```text
+Next.js workspace ──POST /api/session──> token + explicit relay-voice dispatch config
+       │
+       └── microphone / playback / transcript ── LiveKit room ── Python worker
+                                                                  ├─ cascade: Whisper → GPT-4o mini → TTS
+                                                                  └─ realtime: OpenAI speech-to-speech
+```
+
+Next.js issues tokens and creates/deletes rooms. The separate Python worker owns long-running audio and model sessions. Do not run an agent inside a Next.js route or Server Action. LiveKit's React components own microphone publication, remote audio rendering, caption reception and browser speaker unlock. Provider keys stay out of the client bundle.
+
+Both modes use the same generic business context and read-only `lookup_knowledge` tool. **Neither has CRM, appointments, consent-record updates or telephony tools.** The prompt forbids claiming those actions succeeded. This is not the Solar `single_v2` evaluated in M4; its fixtures and measured accuracy do not transfer to this new SDK agent.
+
+| Mode | Configuration |
+|---|---|
+| Cascade | Silero VAD, `whisper-1`, `gpt-4o-mini-2024-07-18`, `tts-1` Alloy |
+| GPT Realtime | `openai.realtime.RealtimeModel`; `RELAY_REALTIME_MODEL` defaults to `gpt-realtime`; Alloy/Coral/Sage |
+| Captions | Cascade STT; Realtime additionally enables Whisper input transcription |
+| Duration | Three-minute worker deadline and independent client timer |
+| Retries | Provider connection options and text-client retries set to zero |
+| Recordings | `record=False`; this app creates no audio recording or persistent transcript |
+
+The Realtime default is a model alias, not an evaluation snapshot. Set a supported exact model ID before a formal comparison. Realtime transcription is another paid component. `tts-1` matches the existing pinned environment but is not a long-term deployment choice; the project voice report records its deprecation. Native Realtime vs cascade is an audio-architecture comparison, not single-vs-multi-agent evidence.
+
+## Enable a real call (explicit approval required)
+
+**These steps can incur provider charges. Do not use them until a paid test is approved.** The old project's stopped voice batch and ledger approval do not authorize this new worker. This worker does **not** charge requests through the research ledger or enforce a dollar ceiling. A duration limit is not a financial cap. Review provider spend controls, use a dedicated restricted key where supported, and approve a new bounded test first.
+
+From the repository root, reuse the existing isolated Python voice environment and local LiveKit binary:
+
+```sh
+# Install only if this environment does not already exist.
+uv venv --python 3.12 .venv-voice
+uv pip install --python .venv-voice/bin/python -r requirements-voice.txt
+
+# Terminal 1: local server. Dev credentials are for loopback use only.
+.tools/bin/livekit-server --dev --bind 127.0.0.1 --node-ip 127.0.0.1
+```
+
+Terminal 2, set worker variables in your shell or secret manager; never paste keys into source or a browser:
+
+```sh
+export LIVEKIT_URL=ws://127.0.0.1:7880
+export LIVEKIT_API_KEY=devkey
+export LIVEKIT_API_SECRET=secret
+export RELAY_VOICE_ENABLED=true
+# OPENAI_API_KEY must already be set securely in this shell.
+.venv-voice/bin/python deployment/relay_agent.py start
+```
+
+The worker does not automatically load the project `.env` or the Next.js `.env.local`. Use your normal secret-loading method. Its startup refuses missing credentials or a disabled voice flag. Do not enable provider debug logging with private data.
+
+Terminal 3, in `deployment/web`, set matching values in ignored `.env.local`:
+
+```dotenv
+RELAY_APP_ORIGIN=http://127.0.0.1:3000
+RELAY_VOICE_ENABLED=true
+LIVEKIT_URL=ws://127.0.0.1:7880
+LIVEKIT_API_KEY=devkey
+LIVEKIT_API_SECRET=secret
+```
+
+Then restart Next.js. Choose an engine, enter business name/knowledge, accept processing consent and explicitly start a test. Microphone permission is requested only on connection. Allow speaker audio if the browser requires it. End the call before switching engines. No fallback model or paid retry is selected automatically.
+
+The app reports server configuration only; it cannot certify that a worker is connected. If no worker joins, it shows a waiting/error state rather than inventing an agent reply. Failed/ended sessions appear in page-memory history; a successful RTC connection alone is not task success. Provider/SDK privacy and retention policies still apply even when this application does not record.
+
+## Security and persistence limits
+
+- The session API deliberately accepts only the configured **loopback origin**, with same-origin JSON and a 32 KiB streamed body limit. It rejects unsupported modes, fields and oversized configurations. All browser configuration is revalidated by the server and worker.
+- These Origin/Host checks are **not authentication**. A local program can spoof them. Do not expose the app or proxy it publicly. Authentication, tenant authorization, quotas and production abuse protection are not implemented.
+- Browser join tokens are scoped to a random room/caller, expire after four minutes and allow microphone publishing, subscribing and no caller data publishing. **Deleting a room does not revoke its JWT**; a copied token can be replayed during its remaining validity. A production deployment needs an authenticated server-controlled session lifecycle and replay/revocation strategy.
+- Room deletion validates the signed room token, caller identity prefix and room scope. Token minting/room failures do not echo credentials or request bodies.
+- Worker and browser stop after a three-minute deadline; network shutdown/in-flight provider cleanup is not instantaneous. SDK connection recovery, signed-token replay or multiple local sessions can still affect spending; no hard account-dollar limit is claimed.
+- Drafts use `localStorage`, not a database, and are accessible to other code/users of this browser profile. No cloud backup, tenant isolation or multi-device sync. Do not use private customer records, payment data or API keys in knowledge.
+- Captions and history are transient. Browser refresh does not restore an active call or its transcript. A page-hide cleanup is best-effort; the worker deadline remains the fallback.
+
+## Checks
+
+```sh
+# deployment/web
+npm test
+npm run typecheck
+npm run build
+
+# repository root
+.venv-voice/bin/python -m unittest discover -s tests -v
+.venv-voice/bin/python -m py_compile deployment/relay_agent.py deployment/relay_runtime.py
+```
+
+Unit tests use fixtures/mocks; they do not call LiveKit or OpenAI. Browser QA covers configuration, save/reload, engine switching, setup dialog and responsive layout. Actual microphone listening, Realtime/cascade conversations, interruptions and provider usage reconciliation require a separately approved live test.
+
+## References
+
+- [LiveKit Next.js starter](https://docs.livekit.io/frontends/start/starter-apps/react/)
+- [Explicit agent dispatch](https://docs.livekit.io/agents/server/agent-dispatch/)
+- [OpenAI Realtime plugin](https://docs.livekit.io/agents/models/realtime/plugins/openai/)
+- [Product direction](PRODUCT.md) · [Design system](DESIGN.md)

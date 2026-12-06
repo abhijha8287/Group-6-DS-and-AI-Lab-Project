@@ -23,8 +23,11 @@ PACKS = BUILD["PACK_ROOT"]
 class PolicyPackTests(unittest.TestCase):
     def test_shared_sections_and_answer_annotations(self):
         packs, annotations, sources = BUILD["prepare"](PACKS)
-        self.assertEqual((PACKS / "short/knowledge.md").read_bytes(),
-                         (ROOT / "milestones/M2_dataset/solar_pilot/knowledge.md").read_bytes())
+        short_lines = (PACKS / "short/knowledge.md").read_text(encoding="utf-8").splitlines()
+        pilot_lines = (ROOT / "milestones/M2_dataset/solar_pilot/knowledge.md").read_text(encoding="utf-8").splitlines()
+        # S3 is the only intentionally corrected row; preserve every other line.
+        self.assertEqual([line for line in short_lines if not line.startswith("| S3 |")],
+                         [line for line in pilot_lines if not line.startswith("| S3 |")])
         short = {c["section_id"]: c["text"] for c in packs["short"]["chunks"]}
         large = {c["section_id"]: c["text"] for c in packs["large"]["chunks"]}
         self.assertEqual(len(short), 15)
@@ -34,6 +37,19 @@ class PolicyPackTests(unittest.TestCase):
         self.assertEqual(sum(not q["answerable"] for q in annotations["questions"]), 6)
         self.assertEqual(sources["R1"]["license"], "unknown")
         self.assertEqual(sources["SYNTHETIC"]["human_review"], "pending")
+
+    def test_new_enquiry_exception_is_in_supported_actions_and_q07(self):
+        packs, annotations, _ = BUILD["prepare"](PACKS)
+        s3 = next(c["text"] for c in packs["short"]["chunks"] if c["section_id"] == "S3")
+        self.assertIn("new-enquiry creation", s3)
+        self.assertIn("S1", s3)
+        self.assertIn("no-match", s3)
+        self.assertIn("explicit-confirmation", s3)
+        q07 = next(q for q in annotations["questions"] if q["id"] == "Q07")
+        self.assertEqual(set(q07["required_section_ids"]), {"S1", "S3"})
+        self.assertIn("new enquiry", q07["expected_answer"].lower())
+        for variant in ("short", "large"):
+            self.assertTrue({"S1", "S3"} <= set(q07["relevant_section_ids_by_pack"][variant]))
 
     def test_chunk_and_source_ids_survive_retrieval(self):
         packs, _, _ = BUILD["prepare"](PACKS)

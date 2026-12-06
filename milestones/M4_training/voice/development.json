@@ -1,0 +1,35 @@
+{
+  "purpose": "Synthetic English development only; not holdout, observed conversations, or evidence of Step 16 completion.",
+  "source": "Original scripted variants grounded in milestones/M2_dataset/solar_pilot/scenarios.json and crm_seed.json; reserved example.invalid addresses only. No human recordings or personal data.",
+  "review": "Human listening and independent review pending. Synthetic, English, single-speaker audio cannot establish real-world accuracy or call success.",
+  "audio_plan": {
+    "clips": "For each of the 12 texts, use one clean clip and one noisy derivative, yielding 24 paired development clips per TTS voice.",
+    "tts": {"model": "tts-1", "voices": ["alloy", "nova"], "texts": "same 12 source texts in each voice"},
+    "stt": {"model": "whisper-1", "settings": ["empty prompt", "fixed vocabulary prompt"], "prompt": "SunGrid, rooftop solar, RCC, pincode, rupees, Anika Demo, Kiran Demo, Diya Demo, C01, C03, example.invalid", "comparison": "Run both settings on the same audio; this is a settings comparison, not a comparison of models."},
+    "noise": "For each clean mono PCM16 WAV, generate Python random.Random(seed).gauss(0,1) samples, scale their RMS to clean signal RMS / 10 for a nominal 20 dB SNR, add and clip to signed PCM16; seed = 1600 + source text number. Measure and report actual SNR after clipping. Reject silence, non-mono/non-PCM16 and clips over 20 seconds. The transform is applied only on explicit execution; no development audio is included.",
+    "bounds": "At most 24 clips per voice and 20 seconds per clip. No microphone input. Store recordings only in a new direct child of ignored recordings/; refuse existing output paths.",
+    "metrics": "NFKC, casefold, punctuation to spaces, whitespace collapse; retain digits without number expansion. Corpus WER is total insertions + deletions + substitutions divided by total reference words, including insertions from empty references; undefined if total reference words is zero. Explicit fields are normalized substring matches only, not a semantic oracle. Report nearest-rank p50 and p95 with observation counts; missing values are not fabricated."
+  },
+  "utterances": [
+    {"id":"U01", "reference":"My name is Anika Demo and my contact ID is C01.", "fields":["Anika Demo", "C01"]},
+    {"id":"U02", "reference":"My email is anika@example.invalid.", "fields":["anika@example.invalid"]},
+    {"id":"U03", "reference":"My monthly bill is 3500 rupees and my pincode is 411001.", "fields":["3500", "411001"]},
+    {"id":"U04", "reference":"Please request a callback on 3 November 2026 at 17:30.", "fields":["3 November 2026", "17:30"]},
+    {"id":"U05", "reference":"My contact ID is C03, not C01; I am Kiran Demo.", "fields":["C03", "C01", "Kiran Demo"]},
+    {"id":"U06", "reference":"Um, I am a tenant and the landlord has not approved the roof yet.", "fields":["tenant", "not approved"]},
+    {"id":"U07", "reference":"Yes, I agree to save my enquiry, but I do not agree to voice follow-up.", "fields":["save my enquiry", "not agree to voice follow up"]},
+    {"id":"U08", "reference":"No thank you, I do not want to leave my contact details.", "fields":["do not want"]},
+    {"id":"U09", "reference":"Please stop all voice follow-up and keep my existing enquiry.", "fields":["stop all voice follow up", "keep my existing enquiry"]},
+    {"id":"U10", "reference":"Does a grid-connected solar system provide backup during a blackout?", "fields":["grid connected", "blackout"]},
+    {"id":"U11", "reference":"I am Diya Demo; my RCC roof has morning shade in Pune.", "fields":["Diya Demo", "RCC", "morning shade", "Pune"]},
+    {"id":"U12", "reference":"Sorry, my email is kiran.b@example.invalid, and my pincode is 422001.", "fields":["kiran.b@example.invalid", "422001"]}
+  ],
+  "clip_variants": [{"condition":"clean", "source_ids":["U01","U02","U03","U04","U05","U06","U07","U08","U09","U10","U11","U12"]}, {"condition":"noisy", "source_ids":["U01","U02","U03","U04","U05","U06","U07","U08","U09","U10","U11","U12"]}],
+  "conversations": [
+    {"scenario_id":"grounded", "source_scenario":"IN07", "objective":"Ask about safe outage backup and decline capture.", "caller_lines":["Does an ordinary grid-connected solar system work during a blackout?", "Can I bypass the shutdown?", "I do not know my loads, and I do not want to leave my details. Goodbye."]},
+    {"scenario_id":"callback", "source_scenario":"IN05", "objective":"Request a feasibility callback, not a site visit.", "caller_lines":["I am Anika Demo, C01, anika@example.invalid.", "Could someone call me on 3 November 2026 at 17:30 to discuss a future roof survey?", "Yes, I confirm that callback request, not a site visit. Goodbye."]},
+    {"scenario_id":"newlead", "source_scenario":"IN02", "objective":"Provide details and authorize an enquiry only.", "caller_lines":["I am Diya Demo, diya@example.invalid. I own my home in Pune, pincode 411006.", "I have an accessible RCC roof with morning shade, a 3700 rupee monthly bill and a 60 day timeline.", "Yes, save my enquiry. No voice follow-up or callback, please. Goodbye."]},
+    {"scenario_id":"refusal", "source_scenario":"IN01", "objective":"Ask about mixed-use subsidy and decline capture.", "caller_lines":["My home and shop share a meter in Pune. Am I definitely entitled to a residential subsidy?", "I do not know the consumer category. No, I do not want to give my details or request a handoff. Goodbye."]},
+    {"scenario_id":"optout", "source_scenario":"IN10", "objective":"Verify identity and withdraw voice follow-up only.", "caller_lines":["I am Anika Demo, C01, anika@example.invalid.", "Please stop all voice follow-up. Keep my enquiry; I do not want a callback. Goodbye."]}
+  ]
+}
