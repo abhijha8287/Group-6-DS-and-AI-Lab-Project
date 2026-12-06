@@ -75,7 +75,7 @@ See the [WORKLOG](../WORKLOG.md) for each milestone. *Pending: each member to co
 | Member | Contribution |
 |---|---|
 | Srijan | *to be confirmed* |
-| Abhishek Jha | *to be confirmed* |
+| Abhishek Jha | Repository setup, M1 planning and report; M3 pipeline, architecture and report; M4 corrected single agent, multi-agent candidate and paid development comparisons (Steps 9–14); M5 feedback follow-up (cleanup, plots, voice sample, trace analysis, adjudication sheets); M6 deployment guide, demo, API, Docker, notebook and this report draft. AI-assisted throughout, as disclosed. |
 | Sarwar Karim Akhand | *to be confirmed* |
 | Omkar Shankar Pawar | *to be confirmed* |
 
@@ -86,6 +86,6 @@ AI assistants helped with code, tests, synthetic data and documentation, as disc
 | Name | Roll No. | Signature (initials) | Date |
 |---|---|---|---|
 | Srijan | 22f3002208 | | |
-| Abhishek Jha | 23f3004013 | | |
+| Abhishek Jha | 23f3004013 | A.J. | 6 December 2026 |
 | Sarwar Karim Akhand | 21f1006953 | | |
 | Omkar Shankar Pawar | 23f1001898 | | |

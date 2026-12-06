@@ -304,7 +304,7 @@ This acknowledgement records participation and responsibility for the disclosed 
 | Name | Roll No. | Signature (initials) | Date |
 |---|---|---|---|
 | Srijan | 22f3002208 | S. | 19 November 2026 |
-| Abhishek Jha | 23f3004013 | Pending | Pending |
+| Abhishek Jha | 23f3004013 | A.J. | 6 December 2026 |
 | Sarwar Karim Akhand | 21f1006953 | S.K.A | 22 November 2026 |
 | Omkar Shankar Pawar | 23f1001898 | O.S.P. | 19 November 2026 |
 
