@@ -1,6 +1,7 @@
 """Offline development fixture and speech metric checks; no model calls."""
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -61,6 +62,7 @@ class VoiceMetricsTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(result.stdout)
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg (voice tooling); see README troubleshooting")
     def test_mocked_execution_and_partial_failure(self):
         spec = importlib.util.spec_from_file_location("compare_speech", ROOT / "scripts/compare_speech.py")
         compare = importlib.util.module_from_spec(spec)

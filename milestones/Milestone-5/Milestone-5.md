@@ -428,7 +428,7 @@ See [WORKLOG.md](../../WORKLOG.md#milestone-5-evaluation-and-error-analysis-due-
 | Member | Evidence-backed M5 contribution/status |
 |---|---|
 | Srijan | Set the M5 scope, supplied the deadline and checker preview, and approved each paid batch. Personally reviewed all 20 relevance labels (3 changed) and the six abstention answers (5 correct, 1 partial, Q17/Q20 relabelled). Under that direction AI tools wrote the code, runs, scripts and drafts. |
-| Abhishek Jha | Historical M4 model/voice artifacts are reused with their original scope. M5-specific contribution and personal confirmation pending. |
+| Abhishek Jha | No separate M5 work inside the 22–26 Nov window. After the review (6 Dec 2026): repository cleanup and README update, seeded random voice-review sample for two listeners, retrieval/scenario-family/voice plots, reconciled voice numbers, offline trace analysis of Realtime write failures, human-adjudication sheets for 90 episodes, and the dated additions to this report (§2.4, §5.1, §7.1, results table). AI-assisted; confirmed by Abhishek. |
 | Sarwar Karim Akhand | Integrated the M4 S1/S3/Q07 policy corrections into both knowledge packs while preserving M5 annotations; evaluated 20 questions and six unanswerable cases; identified Q17/Q20 rationale inconsistencies and documented disputed grounding and action judgments; regenerated the corrected BM25 evaluation and analyzed recall, core-evidence coverage and rankings; validated the corrections with 11 passing offline tests and reproducibility checks; documented findings, limitations and corrected evidence while preserving historical results. [Review](../M5_evaluation/knowledge_base_review.md); [corrected comparison](../M5_evaluation/evidence/retrieval_corrected/comparison.md). Personal contribution confirmed; independent human review and adjudication remain pending. |
 | Omkar Shankar Pawar | M5-specific contribution and human evaluation/judge review pending personal confirmation. |
 
@@ -439,7 +439,7 @@ The new generic Relay workspace is a separate local prototype, not the Solar age
 | Name | Roll No. | Signature | Date |
 |---|---|---|---|
 | Srijan | 22f3002208 | Srijan | 26 November 2026 |
-| Abhishek Jha | 23f3004013 | Pending personal acknowledgement | Pending |
+| Abhishek Jha | 23f3004013 | A.J. | 6 December 2026 |
 | Sarwar Karim Akhand | 21f1006953 | S.K.A. | 29 November 2026 |
 | Omkar Shankar Pawar | 23f1001898 | Pending personal acknowledgement | Pending |
 
