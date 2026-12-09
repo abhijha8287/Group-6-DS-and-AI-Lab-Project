@@ -103,6 +103,7 @@ Each scenario holds a caller persona and goal, trusted fixtures, the gold CRM en
 python3 -m unittest discover -s tests       # ~283 tests; voice/Node-only tests skip if tools are missing
 python3 scripts/demo_offline.py             # one full conversation, CRM changes and score
 python3 scripts/demo_offline.py --list      # all 16 scenarios; try --task IN03
+python3 scripts/demo_safety.py              # the validation layer blocking unsafe writes
 ```
 
 Expected end of `demo_offline.py`:

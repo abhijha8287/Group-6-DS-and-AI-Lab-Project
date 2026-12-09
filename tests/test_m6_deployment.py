@@ -51,6 +51,14 @@ class OfflineDemo(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("CRM matches the expected end state exactly: True", out.stdout)
 
+    def test_safety_demo_blocks_unsafe_writes(self):
+        out = subprocess.run([sys.executable, str(ROOT / "scripts" / "demo_safety.py")],
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("BLOCKED (identity_not_verified)", out.stdout)
+        self.assertEqual(out.stdout.count("BLOCKED (caller_confirmation_missing)"), 2)
+        self.assertIn("Callbacks written: 1", out.stdout)
+
 
 class TextApi(unittest.TestCase):
     def test_oracle_session_end_to_end(self):
