@@ -75,7 +75,21 @@ class TextApi(unittest.TestCase):
         self.assertTrue(second["ended"])
         summary = call(f"{base}/sessions/{sid}")[1]
         self.assertTrue(summary["crm_matches_expected_end_state"])
+        self.assertEqual([t["name"] for t in summary["tool_log"]], ["verify_identity", "check_availability", "schedule_callback"])
+        self.assertIn({"kind": "callback", "id": "CB01", "change": "added"},
+                      [{k: c[k] for k in ("kind", "id", "change")} for c in summary["crm_changes"]])
         self.assertEqual(call(f"{base}/sessions/{sid}", "DELETE")[0], 200)
+
+    def test_demo_page_and_caller_cards(self):
+        server, base = serve(API["Service"]("oracle"))
+        self.addCleanup(server.shutdown)
+        with urllib.request.urlopen(base + "/") as r:
+            self.assertEqual(r.status, 200)
+            self.assertIn("text/html", r.headers["Content-Type"])
+            self.assertIn("Small-business phone assistant", r.read().decode())
+        card = next(s for s in call(base + "/scenarios")[1] if s["id"] == "IN05")
+        self.assertEqual(card["caller"]["details"]["contact_id"], "C01")
+        self.assertNotIn("gold", json.dumps(card))  # the caller card never carries the answer key
 
     def test_errors(self):
         server, base = serve(API["Service"]("oracle"))

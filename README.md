@@ -119,6 +119,10 @@ CRM matches the expected end state exactly: True
 
 The notebook [`notebooks/01_inference_walkthrough.ipynb`](notebooks/01_inference_walkthrough.ipynb) walks through data → preprocessing → retrieval → outbound gate → a conversation → the safety layer → saved results, with outputs (rebuild with `python3 scripts/build_notebook.py`).
 
+### Browser demo page
+
+`python3 scripts/serve_text_api.py`, then open **http://127.0.0.1:8080/** in Chrome: choose a scenario, play the caller by typing or speaking (Chrome speech-to-text, replies read aloud), and watch each tool call, every blocked write and the CRM change live. Without options it runs the scripted reference agent (offline, free); with `--agent single_v2 --budget-batch <id>` it is the real GPT-4o-mini agent inside a capped batch. The page is `deployment/text_demo/index.html` (one file, no build).
+
 ### Local JSON API
 
 ```bash

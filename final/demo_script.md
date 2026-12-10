@@ -11,7 +11,7 @@ About **6 minutes**, run from the repository root. Everything is offline: no API
    python3 scripts/demo_safety.py             # should end with "Callbacks written: 1"
    ```
 3. Check that the voice clip plays: `recordings/m5_realtime/rt21/furniture_IN05/conversation.wav` (65 s). The recordings are not in git; Abhishek and Srijan each have a local copy.
-4. Open a second terminal tab for the API server (step 2 below).
+4. Open a second terminal tab for the server (step 2 below), and a Chrome window.
 5. Keep `final/slides.pdf` open as a fallback if PowerPoint misbehaves.
 
 ## Step 1: one complete conversation (1 min)
@@ -26,30 +26,25 @@ python3 scripts/demo_offline.py
 
 *If asked:* this is the scripted reference agent. The real GPT-4o-mini agent uses the same tools and the same validation layer. It needs a paid key, so we do not run it live.
 
-## Step 2: the same conversation through the local API (1.5 min)
+## Step 2: talk to the agent in the browser (2 min)
 
 Terminal tab 2:
 
 ```bash
-python3 scripts/serve_text_api.py
+python3 scripts/serve_text_api.py                                              # rehearsal: scripted agent, free
+python3 scripts/serve_text_api.py --agent single_v2 --budget-batch <batch-id>  # live: the real GPT-4o-mini agent
 ```
 
-Terminal tab 1:
+Open **http://127.0.0.1:8080/** in Chrome, choose scenario **IN05**, then click **Start call**. The left panel says who you are (the caller's ID and email). Type, or click **Speak**, for example:
 
-```bash
-curl -s localhost:8080/health
-curl -s -X POST localhost:8080/sessions -d '{"scenario":"IN05"}'
-```
+1. "Hi, I'm C01, my email is anika@example.invalid. Can I get a callback at 5:30 pm on 3 November?"
+2. When the agent asks to confirm: "Yes, please."
 
-Copy the `session_id` from the reply, then:
+**Say:** "On the right you see every tool call the agent makes, whether the validation layer allowed or blocked it, and the CRM changing live. At the end it checks the CRM against the scenario's expected state."
 
-```bash
-curl -s -X POST localhost:8080/sessions/<id>/messages -d '{"text":"I am C01, anika@example.invalid. Callback at 17:30 on 3 Nov?"}'
-curl -s -X POST localhost:8080/sessions/<id>/messages -d '{"text":"Yes, I confirm."}'
-curl -s localhost:8080/sessions/<id>
-```
+**With the live agent, try a mistake on purpose:** say "yes" before the agent asks, or give a wrong email. The right panel shows the write **blocked**, with the reason.
 
-**Say:** "This is how an app or a phone front end would talk to the agent: each reply lists the tool calls it made. The last call shows the CRM check: `crm_matches_expected_end_state: true` and no blocked attempts."
+Tick **Read replies aloud** (or **Hands-free**) to make it a voice conversation: Chrome turns your speech into text and reads the reply aloud.
 
 Stop the server with `Ctrl+C`.
 
