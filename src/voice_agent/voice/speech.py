@@ -29,13 +29,14 @@ VOICES = ("alloy", "ash", "coral", "echo", "nova", "sage", "shimmer")
 
 
 class SpeechClient:
-    def __init__(self, api_key, ledger_path, group, stt_model="whisper-1", tts_model="tts-1"):
+    def __init__(self, api_key, ledger_path, group, stt_model="whisper-1", tts_model="tts-1", *, max_concurrent=1):
         if not api_key:
             raise ValueError("API key required")
         self._key = api_key
         self.stt_model, self.tts_model = stt_model, tts_model
-        self.stt_budget = CostLedger(ledger_path, group + "__stt")
-        self.tts_budget = CostLedger(ledger_path, group + "__tts")
+        extra = {} if max_concurrent == 1 else {"max_concurrent": max_concurrent}  # default: unchanged call
+        self.stt_budget = CostLedger(ledger_path, group + "__stt", **extra)
+        self.tts_budget = CostLedger(ledger_path, group + "__tts", **extra)
 
     def _request(self, endpoint, body, content_type, budget, model, reserved, settled, limit):
         request = urllib.request.Request(

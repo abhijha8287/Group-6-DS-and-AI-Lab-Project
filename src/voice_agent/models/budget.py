@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, localcontext
@@ -19,6 +20,13 @@ from voice_agent.utils.common import write_json
 
 class BudgetError(RuntimeError):
     """The ledger is invalid, unavailable, or cannot authorize a request."""
+
+
+class _Busy(BudgetError):
+    """Refused only because other requests are in flight; it would pass with nothing pending."""
+
+
+PENDING_MESSAGE = "Pending request requires reconciliation before further paid calls"
 
 
 def _money(value):
@@ -122,9 +130,19 @@ def _limits(batch):
 
 
 class CostLedger:
-    def __init__(self, path: Path, batch_id: str):
+    def __init__(self, path: Path, batch_id: str, *, max_concurrent: int = 1,
+                 wait_timeout_s: float = 300.0, poll_interval_s: float = 0.25):
+        """max_concurrent=1 (default): any pending request anywhere in the ledger blocks a new one, at once.
+        max_concurrent=N: up to N requests may be pending, and every cap must still hold with all pending
+        worst-case reservations counted as spent. A refusal caused only by in-flight requests waits
+        (poll_interval_s) up to wait_timeout_s for them to settle; any other refusal fails at once."""
+        if type(max_concurrent) is not int or not 1 <= max_concurrent <= 8:
+            raise BudgetError("max_concurrent must be an integer from 1 to 8")
         self.path = Path(path)
         self.batch_id = batch_id
+        self.max_concurrent = max_concurrent
+        self.wait_timeout_s = wait_timeout_s
+        self.poll_interval_s = poll_interval_s
 
     @contextmanager
     def _locked(self):
@@ -259,6 +277,46 @@ class CostLedger:
                 or ("group_max_cost_usd" in batch and group_cost + cost > _money(batch["group_max_cost_usd"]))):
             raise BudgetError("Budget exceeded")
 
+    def _pending(self, data):
+        """Pending requests as (batch, request). With the default single-flight rule any pending one refuses."""
+        pending = [(b, r) for b in data["batches"] for r in b["requests"] if r.get("status") == "pending"]
+        if self.max_concurrent == 1 and pending:
+            # A lost response or failed halt write must block every later paid send.
+            raise BudgetError(PENDING_MESSAGE)
+        return pending
+
+    def _admit(self, data, batch, credit, allocations, batch_costs, allocation_costs, total, cost, pending):
+        """Cap checks with pending reservations counted as spent. When they fail, or too many requests are in
+        flight, decide whether the refusal is only due to concurrency (wait) or would happen anyway (fail)."""
+        if not pending:
+            self._check_budget(data, batch, credit, allocations, batch_costs, allocation_costs, total, cost)
+            return
+        # Settled-only view: what the caps would see if every pending request cost nothing.
+        settled_batch, settled_alloc, settled_total = dict(batch_costs), dict(allocation_costs), total
+        for owner, request in pending:
+            held = _money(request.get("reserve_max_cost_usd"))
+            settled_batch[owner["id"]] -= held
+            settled_alloc[owner["allocation"]] -= held
+            settled_total -= held
+        self._check_budget(data, batch, credit, allocations, settled_batch, settled_alloc, settled_total, cost)
+        if len(pending) >= self.max_concurrent:
+            raise _Busy(PENDING_MESSAGE)
+        try:
+            self._check_budget(data, batch, credit, allocations, batch_costs, allocation_costs, total, cost)
+        except BudgetError:
+            raise _Busy("Pending reservations leave too little budget; waiting for reconciliation") from None
+
+    def _waiting(self, attempt):
+        """Run one locked reservation attempt; on a concurrency-only refusal sleep (lock released) and retry."""
+        deadline = time.monotonic() + self.wait_timeout_s
+        while True:
+            try:
+                return attempt()
+            except _Busy as busy:
+                if self.max_concurrent == 1 or time.monotonic() >= deadline:
+                    raise BudgetError(f"{busy} (waited up to {self.wait_timeout_s:g} s)") from None
+            time.sleep(self.poll_interval_s)
+
     @property
     def limits(self):
         with self._locked():
@@ -266,6 +324,11 @@ class CostLedger:
             return dict(_limits(batch))
 
     def reserve(self, model: str, max_output_tokens: int, request_bytes: int, role: str, attempt: int) -> str:
+        if self.max_concurrent == 1:
+            return self._reserve_once(model, max_output_tokens, request_bytes, role, attempt)
+        return self._waiting(lambda: self._reserve_once(model, max_output_tokens, request_bytes, role, attempt))
+
+    def _reserve_once(self, model, max_output_tokens, request_bytes, role, attempt):
         with self._locked():
             data, batch, credit, allocations = self._load()
             limits = _limits(batch)
@@ -279,11 +342,9 @@ class CostLedger:
             if len(batch["requests"]) >= limits["max_requests"]:
                 raise BudgetError("Request count exceeded")
             batch_costs, allocation_costs, total = self._totals(data, credit)
-            # A lost response or failed halt write must block every later paid send.
-            if any(r.get("status") == "pending" for b in data["batches"] for r in b["requests"]):
-                raise BudgetError("Pending request requires reconciliation before further paid calls")
+            pending = self._pending(data)
             cost = max_cost_usd(model, max_output_tokens, data["models"])
-            self._check_budget(data, batch, credit, allocations, batch_costs, allocation_costs, total, cost)
+            self._admit(data, batch, credit, allocations, batch_costs, allocation_costs, total, cost, pending)
             request_id = f"{self.batch_id}-{len(batch['requests']) + 1}"
             if any(r["id"] == request_id for r in batch["requests"]):
                 raise BudgetError("Duplicate request ID")
@@ -296,6 +357,11 @@ class CostLedger:
             return request_id
 
     def reserve_metered(self, model: str, units: int, request_bytes: int) -> str:
+        if self.max_concurrent == 1:
+            return self._reserve_metered_once(model, units, request_bytes)
+        return self._waiting(lambda: self._reserve_metered_once(model, units, request_bytes))
+
+    def _reserve_metered_once(self, model, units, request_bytes):
         with self._locked():
             data, batch, credit, allocations = self._load()
             limits = _limits(batch)
@@ -309,12 +375,11 @@ class CostLedger:
             if len(batch["requests"]) >= limits["max_requests"]:
                 raise BudgetError("Request count exceeded")
             batch_costs, allocation_costs, total = self._totals(data, credit)
-            if any(r.get("status") == "pending" for b in data["batches"] for r in b["requests"]):
-                raise BudgetError("Pending request requires reconciliation before further paid calls")
+            pending = self._pending(data)
             if sum(r["max_units"] for r in batch["requests"]) + units > limits["max_units_per_batch"]:
                 raise BudgetError("Batch unit limit exceeded")
             cost = price * units
-            self._check_budget(data, batch, credit, allocations, batch_costs, allocation_costs, total, cost)
+            self._admit(data, batch, credit, allocations, batch_costs, allocation_costs, total, cost, pending)
             request_id = f"{self.batch_id}-{len(batch['requests']) + 1}"
             if any(r["id"] == request_id for r in batch["requests"]):
                 raise BudgetError("Duplicate request ID")

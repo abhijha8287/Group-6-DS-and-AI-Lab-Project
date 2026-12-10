@@ -2,7 +2,9 @@
 caller speaks through gpt-4o-mini-tts over G.711 mu-law 8 kHz phone audio, paced in real time;
 semantic VAD (the model judges from the words whether the caller has finished) closes each caller turn.
 
-Every paid step is reserved in the cost ledger before it is sent (one request in flight at a time):
+Every paid step is reserved in the cost ledger before it is sent (one request in flight at a time by default;
+with --parallel N up to N conversations run at once and the ledger admits up to N in-flight requests, every cap
+holding with all pending worst-case reservations counted as spent):
 caller TTS, the Realtime input transcription of each caller utterance, each Realtime response, caller/judge text.
 Recordings (caller/agent audio per turn plus the whole call) go to recordings/m5_realtime/; scored results to
 experiments/runs/m5_realtime_<tag>/. Existing conversations are skipped, never overwritten.
@@ -11,6 +13,10 @@ experiments/runs/m5_realtime_<tag>/. Existing conversations are skipped, never o
     python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1 --scope writes
     python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope pilot --summary
     python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope identity_v3 --prompt-version v3 --dry-run
+    python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope pilot --parallel 3 --dry-run
+
+--parallel N (1-3, default 1) runs N conversations at once. Each results.json then records "concurrency": N and
+"latency_measured_with_overlapping_calls": true; time spent waiting for the ledger is kept out of agent latency.
 
 --prompt-version v3 runs the harness-managed identity agent (v3 prompt and tools: no verify_identity, no
 contact_id; the sandbox verifies the caller from the trusted fixture before the call) into its own folder
@@ -117,8 +123,11 @@ def load_scope(scope):
     return out
 
 
+# Run-wide settings, fixed in main() before any conversation starts and only read afterwards, so concurrent
+# conversations share no mutable state through it. Per-conversation state lives inside conversation().
 RUN = {"approval": APPROVAL, "group_suffix": "", "group_caps": dict(GROUP_CAP), "canonical_ids": False,
-       "allocation": "audio_experiments", "prompt_version": "v2", "approval_group": None, "proxy_estimate": False}
+       "allocation": "audio_experiments", "prompt_version": "v2", "approval_group": None, "proxy_estimate": False,
+       "parallel": 1}
 SCOPE_TAG = {"identity_v3": "_idv3"}  # scopes with new tasks get their own folder, batches and approval group
 
 
@@ -254,11 +263,10 @@ async def conversation(http, key, model, business, task, pack, folder, rec):
     biz = profile(pack.key)
     group = batch_group(model, business, task["id"])
     register(group, model)
-    agent_ledger = CostLedger(LEDGER, group + "__agent")
-    eval_ledger = CostLedger(LEDGER, group + "__eval")
-    speech = SpeechClient(key, LEDGER, group, stt_model=STT_MODEL, tts_model=TTS_MODEL)
-    os.environ.update({"SIMULATOR_PROVIDER": "openai", "SIMULATOR_MODEL": EVAL_MODEL,
-                       "JUDGE_PROVIDER": "openai", "JUDGE_MODEL": EVAL_MODEL})
+    parallel = RUN["parallel"]
+    agent_ledger = CostLedger(LEDGER, group + "__agent", max_concurrent=parallel)
+    eval_ledger = CostLedger(LEDGER, group + "__eval", max_concurrent=parallel)
+    speech = SpeechClient(key, LEDGER, group, stt_model=STT_MODEL, tts_model=TTS_MODEL, max_concurrent=parallel)
     views = task_views(task)
     chunks = chunk_knowledge(pack)
     index = BM25Index([c for c in chunks if c["kind"] == "sourced_fact"])
@@ -323,7 +331,9 @@ async def conversation(http, key, model, business, task, pack, folder, rec):
                 whole.extend(ulaw)
                 # Reserve transcription for the utterance plus the longest silence we may send.
                 seconds = max(1, math.ceil(len(ulaw) / 8000 + MAX_SILENCE_S))
-                stt_id = speech.stt_budget.reserve_metered(STT_MODEL, seconds, len(ulaw))
+                # In a thread: with --parallel the ledger may wait for other conversations to reconcile, and a
+                # blocking wait on the event loop would stop them from ever doing so.
+                stt_id = await asyncio.to_thread(speech.stt_budget.reserve_metered, STT_MODEL, seconds, len(ulaw))
                 try:
                     st = {"heard": [], "commits": set(), "done": set(), "speaking": False}
 
@@ -392,11 +402,15 @@ async def conversation(http, key, model, business, task, pack, folder, rec):
                     previous = None
                     continue
                 timing["silence_until_turn_closed_s"] = round(silence, 1)
-                t_resp, first_audio = time.perf_counter(), None
+                t_resp, first_audio, ledger_wait = time.perf_counter(), None, 0.0
                 trace, agent_audio, agent_text = [], bytearray(), ""
                 for _ in range(MAX_TOOL_STEPS + 1):
                     payload = {"type": "response.create"}
-                    rid = agent_ledger.reserve(model, 1200, len(json.dumps(payload)), "AGENT", 0)
+                    w0 = time.perf_counter()
+                    rid = await asyncio.to_thread(agent_ledger.reserve, model, 1200, len(json.dumps(payload)), "AGENT", 0)
+                    waited = time.perf_counter() - w0
+                    t_resp += waited  # time spent waiting for the ledger is not agent latency
+                    ledger_wait += waited
                     try:
                         await rt.send(payload)
                         transcript, calls, response = [], [], None
@@ -446,6 +460,7 @@ async def conversation(http, key, model, business, task, pack, folder, rec):
                                   "timing": {**timing,
                                              "first_agent_audio_s": round(first_audio, 2) if first_audio is not None else None,
                                              "response_total_s": round(time.perf_counter() - t_resp, 2),
+                                             "agent_ledger_wait_s": round(ledger_wait, 2),
                                              "dead_air_s": round(silence + first_audio, 2) if first_audio is not None else None}})
                 turns += trace
                 agent_text = agent_text or "(no spoken reply)"
@@ -471,6 +486,9 @@ async def conversation(http, key, model, business, task, pack, folder, rec):
                    "identity_mode": "harness" if v3 else "agent", "status": status, "turns": turns,
                    "final_state": sandbox.state, "audio": audio_log, "realtime_usage": usage_log,
                    "caller_usage": caller.usage, "wall_time_s": round(elapsed, 2), "ledger_group": group,
+                   "concurrency": parallel,
+                   # Latency and wall-time numbers were measured while other conversations' calls overlapped.
+                   "latency_measured_with_overlapping_calls": parallel > 1,
                    "recording_dir": str(rec.relative_to(ROOT)),
                    "pipeline": f"{model} speech-to-speech agent; caller {TTS_MODEL} ({CALLER_VOICE}) over G.711 mu-law 8 kHz; "
                                f"semantic VAD (eagerness auto), near-field noise reduction, real-time paced audio; input transcription {STT_MODEL}"})
@@ -563,25 +581,46 @@ async def main_async(args):
             raise SystemExit(f"Unknown cases: {sorted(missing)}")
     if args.limit:
         cases = cases[:args.limit]
-    print(f"{len(cases)} conversations planned on {args.model}", flush=True)
+    parallel = RUN["parallel"]
+    print(f"{len(cases)} conversations planned on {args.model}; parallel={parallel}"
+          + (" (ledger admits that many in-flight requests; latency measured with overlapping calls)"
+             if parallel > 1 else " (one at a time)"), flush=True)
     if args.dry_run:
         dry_run(args.model, cases, out_dir, rec_root)
         return
     import aiohttp
     load_env()
     key = os.environ["OPENAI_API_KEY"]
-    async with aiohttp.ClientSession() as http:
-        for business, task, pack in cases:
-            name = f"{business}_{task['id']}"
-            if (out_dir / name).exists():
-                continue
-            rec = rec_root / name
-            rec.mkdir(parents=True, exist_ok=False)
-            r = await conversation(http, key, args.model, business, task, pack, out_dir / name, rec)
+    # Process-wide and identical for every conversation, so set once before any of them start.
+    os.environ.update({"SIMULATOR_PROVIDER": "openai", "SIMULATOR_MODEL": EVAL_MODEL,
+                       "JUDGE_PROVIDER": "openai", "JUDGE_MODEL": EVAL_MODEL})
+    gate = asyncio.Semaphore(parallel)
+    stop = asyncio.Event()  # set when the budget guard refuses; conversations not yet started are skipped
+
+    async def one(http, business, task, pack):
+        name = f"{business}_{task['id']}"
+        async with gate:
+            if stop.is_set() or (out_dir / name).exists():
+                return
+            try:
+                rec = rec_root / name
+                rec.mkdir(parents=True, exist_ok=False)
+                r = await conversation(http, key, args.model, business, task, pack, out_dir / name, rec)
+            except BaseException:
+                stop.set()  # start nothing new; conversations already running finish and settle the ledger
+                raise
             print(f"{name}: status={r['status']} crm={r['db_pass']} reward={r['reward']}", flush=True)
             if r["status"].startswith("error") and ("Budget" in r["status"] or "Pending" in r["status"]):
-                print("Stopping: budget guard refused further spend", flush=True)
-                break
+                if not stop.is_set():
+                    print("Stopping: budget guard refused further spend", flush=True)
+                stop.set()
+
+    async with aiohttp.ClientSession() as http:
+        # The semaphore admits conversations in order, so parallel=1 is the old one-at-a-time loop.
+        outcomes = await asyncio.gather(*(one(http, b, t, p) for b, t, p in cases), return_exceptions=True)
+    failures = [o for o in outcomes if isinstance(o, BaseException)]
+    if failures:
+        raise failures[0]
     summarise(out_dir)
 
 
@@ -603,6 +642,8 @@ def main():
     ap.add_argument("--prompt-version", choices=["v2", "v3", "v3_1"], default="v2",
                     help="v3/v3_1 = harness-managed identity (v3_1 = v3.1 prompt); own folder, batches and "
                          "unapproved approval group")
+    ap.add_argument("--parallel", type=int, default=1, choices=[1, 2, 3],
+                    help="conversations run at once (default 1); latency is then measured with overlapping calls")
     args = ap.parse_args()
     scope_tag = SCOPE_TAG.get(args.scope, "")
     if scope_tag:
@@ -630,6 +671,7 @@ def main():
                    group_caps={m: args.group_cap or "0" for m in GROUP_CAP})
     RUN["canonical_ids"] = args.canonical_ids
     RUN["allocation"] = args.allocation
+    RUN["parallel"] = args.parallel
     if args.summary:
         summarise(ROOT / "experiments/runs" / f"m5_realtime_{run_tag(args.model)}")
         return
