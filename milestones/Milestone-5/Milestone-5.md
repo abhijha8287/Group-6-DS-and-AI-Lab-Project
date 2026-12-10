@@ -443,7 +443,7 @@ The new generic Relay workspace is a separate local prototype, not the Solar age
 | Sarwar Karim Akhand | 21f1006953 | S.K.A. | 29 November 2026 |
 | Omkar Shankar Pawar | 23f1001898 | O.S.P. | 10 December 2026 |
 
-Names and roll numbers match the existing M4 acknowledgement record. **No M4 signature is reused as M5 consent.** Sarwar confirmed his contribution and requested his M5 acknowledgement on 29 November 2026; Abhishek and Omkar's acknowledgements remain pending. AI assistants helped with code, analysis and documentation; Srijan's recorded label and abstention reviews were personally carried out, while the later knowledge-base review is AI-assisted and awaits independent human review and adjudication. Whole-team approval is still outstanding; the work sits on the working branch, not on `main`.
+Names and roll numbers match the existing M4 acknowledgement record. **No M4 signature is reused as M5 consent.** Sarwar confirmed his contribution and requested his M5 acknowledgement on 29 November 2026; Abhishek signed on 6 December 2026 and Omkar on 10 December 2026, so all four acknowledgements are recorded. AI assistants helped with code, analysis and documentation; Srijan's recorded label and abstention reviews were personally carried out, while the later knowledge-base review is AI-assisted and awaits independent human review and adjudication. The M5 work has since been merged into `main` (PRs #4–#6).
 
 ## Appendix A. System prompt excerpt and complete tool summary
 

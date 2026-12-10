@@ -17,7 +17,7 @@ Due 10 December 2026. Branch `abhishek-m6` (prepared by Abhishek Jha, AI-assiste
 | 9 | Evaluation dataset, metrics, reproduction steps, limitations | README §8–9; [M5 report](../Milestone-5/Milestone-5.md) | ✅ |
 | 10 | Folder structure, key files | README §10 | ✅ |
 | 11 | Common issues and fixes | README §11 (10 real issues met during the project) | ✅ |
-| 12 | Team contributions | README §12; [WORKLOG](../../WORKLOG.md) | 🟡 Omkar's M5 entry and several signatures pending |
+| 12 | Team contributions | README §12; [WORKLOG](../../WORKLOG.md) | 🟡 Srijan's and Sarwar's M6 WORKLOG entries, final-report contribution rows and signatures pending |
 | 13 | Known gaps and enhancements | README §13; [final report](../../final/report.md) | ✅ |
 
 ## What was added for M6

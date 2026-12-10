@@ -59,7 +59,7 @@ Covered in the repository [README](../README.md) and the [M6 checklist mapping](
 ## 8. Limitations
 
 - Synthetic businesses and callers; voice callers are synthetic speech, not people.
-- The judge (GPT-4o-mini) is from the same model family as the agent; 90 labels await two-person human adjudication.
+- The judge (GPT-4o-mini) is from the same model family as the agent; 90 labels await two-person human adjudication (Reviewer B completed on 10 Dec 2026, Reviewer A pending).
 - The "held-out" scenarios were AI-generated alongside the development set, so they are not an independent benchmark.
 - Three repetitions of ten scenarios per setting: comparisons are descriptive, not significance tests.
 - Voice was evaluated on a small set; the listening review of a 30-clip random sample is pending.
@@ -77,7 +77,7 @@ See the [WORKLOG](../WORKLOG.md) for each milestone. *Pending: each member to co
 | Srijan | *to be confirmed* |
 | Abhishek Jha | Repository setup, M1 planning and report; M3 pipeline, architecture and report; M4 corrected single agent, multi-agent candidate and paid development comparisons (Steps 9–14); M5 feedback follow-up (cleanup, plots, voice sample, trace analysis, adjudication sheets); M6 deployment guide, demo, API, Docker, notebook and this report draft. AI-assisted throughout, as disclosed. |
 | Sarwar Karim Akhand | *to be confirmed* |
-| Omkar Shankar Pawar | *to be confirmed* |
+| Omkar Shankar Pawar | Evaluation and research: M1 problem research and evaluation plan; M3 evaluation methodology and error analysis; M4 manual review of judge-flagged false-success claims, offline statistics over the 180 development episodes (confidence intervals, exact sign tests, scenario-level bootstrap), per-role latency and cost breakdown, and error analysis of IN03, IN06 and IN07; M5 slides and report editing; M6 Reviewer B human adjudication of all 90 episodes and the review helper script. |
 
 ## 11. Acknowledgement
 
@@ -88,4 +88,4 @@ AI assistants helped with code, tests, synthetic data and documentation, as disc
 | Srijan | 22f3002208 | | |
 | Abhishek Jha | 23f3004013 | A.J. | 6 December 2026 |
 | Sarwar Karim Akhand | 21f1006953 | | |
-| Omkar Shankar Pawar | 23f1001898 | | |
+| Omkar Shankar Pawar | 23f1001898 | O.S.P. | 10 December 2026 |

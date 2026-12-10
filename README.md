@@ -250,11 +250,11 @@ Detailed per-milestone records: [WORKLOG.md](WORKLOG.md). AI tools assisted with
 | Srijan | M4 reliability and preparation (judge validation, cost ledger, policy packs, fixtures, measurement protocol); M5 cross-business modules, voice runs (cascade and Realtime), Relay workspace, M5 report |
 | Abhishek Jha | Repository and M1 planning; M3 pipeline and report; M4 corrected single agent, multi-agent candidate and paid comparisons; M5 feedback follow-up (cleanup, plots, trace analysis, review sheets); M6 deployment and reproducibility |
 | Sarwar Karim Akhand | M2 dataset; M3 preprocessing validation; M4 source and policy review; M5 knowledge-base validation and retrieval evaluation |
-| Omkar Shankar Pawar | Evaluation research; M4 manual review of judge-flagged claims; M5 contribution pending confirmation |
+| Omkar Shankar Pawar | Evaluation research; M4 manual review of judge-flagged claims, statistics and error analysis; M5 slides and report editing; M6 Reviewer B adjudication of 90 judge labels |
 
 ## 13. Known gaps and future work
 
-- **Human review is pending:** listening review of 30 voice clips and adjudication of 90 judge labels (sheets ready).
+- **Human review is pending:** listening review of 30 voice clips and adjudication of 90 judge labels (Reviewer B done on 10 Dec 2026, Reviewer A pending).
 - **Independent test set:** the held-out scenarios were generated with the development set; a human-written set is planned.
 - **Voice writes fail on spoken IDs:** most Realtime write failures came from spoken contact-ID formats (`C003`, `CO3`); an opt-in fix exists (`ProvenanceGuard(canonical_ids=True)`) and its paid ablation is waiting for credit.
 - **Prompt gaps:** update-before-handoff (IN03), complete blackout answer (IN07), time zones in the multi-agent planner.
