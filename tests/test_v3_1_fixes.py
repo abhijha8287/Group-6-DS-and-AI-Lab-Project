@@ -72,3 +72,13 @@ class ClosedSocketDiagnosticsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PaidReasoningEffortTest(unittest.TestCase):
+    def test_only_low_effort_is_allowed_for_paid_requests(self):
+        from voice_agent.models.budget import BudgetError
+        from voice_agent.models.llm import OPENAI_URL, _post
+        payload = {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "x"}],
+                   "max_completion_tokens": 100, "service_tier": "default", "n": 1, "reasoning_effort": "high"}
+        with self.assertRaisesRegex(BudgetError, "Remote calls require|reasoning_effort"):
+            _post(OPENAI_URL, payload, {}, 5.0, budget=None)
