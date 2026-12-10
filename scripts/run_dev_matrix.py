@@ -16,10 +16,15 @@ and dollar caps; nothing runs without the plan's approval file.
     python3 scripts/run_dev_matrix.py --plan step12
     python3 scripts/run_dev_matrix.py --plan step13 --model gpt-4o-mini-2024-07-18
     python3 scripts/run_dev_matrix.py --summary
+    python3 scripts/run_dev_matrix.py --plan core --agent-version v3 --dry-run   # M5 v3 rerun
+
+Plan "core" is the single-agent candidate alone (single_v2/short/top-3 on --model, IN01-IN10 x 3).
 
 --agent-version v3 runs the same plans with the harness-managed identity designs (single_v3 /
 multi_v3; cell IDs differ, so archived v2 cells are never reused for them). The archived M3 prompt
 cell (mode llm) is agent-managed in both. Default v2 reproduces the archived plans.
+v3 plans need the shared M5 rerun approval file (TEXT_APPROVAL, scope "dev_matrix:<plan>"); its cap
+counts only batches registered under that file and is also a ledger approval-group cap.
 """
 
 import argparse
@@ -35,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from voice_agent.data.development import load_development  # noqa: E402
+from voice_agent.models.approval import approval_spend, load_approval, stamp  # noqa: E402
 from voice_agent.models.budget import CostLedger, max_cost_usd  # noqa: E402
 from voice_agent.models.llm import make_client  # noqa: E402
 from voice_agent.pipelines.episode import resolve_identity, run_subset  # noqa: E402
@@ -43,6 +49,7 @@ from voice_agent.utils.common import deep_copy, load_env, read_json, write_json 
 LEDGER = ROOT / "experiments" / "cost_ledger.json"
 OUT = ROOT / "experiments" / "runs" / "m4_dev_matrix"
 APPROVALS = ROOT / "milestones" / "M4_training" / "evidence" / "dev_matrix"
+TEXT_APPROVAL = ROOT / "milestones" / "M5_evaluation" / "evidence" / "rerun_v3" / "text_approval.json"
 EVAL_MODEL = "gpt-4o-mini-2024-07-18"
 MODELS = {"gpt-4o-mini-2024-07-18": "4omini", "gpt-4.1-mini-2025-04-14": "41mini"}
 REPS = (1, 2, 3)
@@ -71,7 +78,9 @@ def _plan_cells(plan, core, model):
     cells = []
     for rep in REPS:
         for pos, task in enumerate(core):
-            if plan == "step12":
+            if plan == "core":
+                cells.append(cell(model, "single_v2", "short", 3, task, rep))
+            elif plan == "step12":
                 order = list(MODELS) if pos % 2 == 0 else list(MODELS)[::-1]
                 cells += [cell(m, "single_v2", "short", 3, task, rep) for m in order]
             elif plan == "step13":
@@ -92,7 +101,7 @@ def status(c):
     return read_json(path)["run_status"] if path.exists() else None
 
 
-def register(c, approval_ref, cap):
+def register(c, approval_ref, cap, approval=None):
     eval_batch = "dm_" + c["id"] + "__eval"
     specs = [(eval_batch, EVAL_MODEL, f"Caller/judge for {c['id']}")]
     if c["model"] != EVAL_MODEL:
@@ -112,8 +121,16 @@ def register(c, approval_ref, cap):
                             "max_cost_usd": str(ceiling), "planned_conservative_max_usd": str(ceiling),
                             "matrix_active": True, "model": model, "purpose": purpose,
                             "limits": dict(LIMITS), "requests": []})
-        spent = matrix_spend(data)
-        required = sum(Decimal(b["max_cost_usd"]) for b in batches)
+        if approval is not None:
+            # v3: count only this approval's batches. A cell's $1.99 ceiling exceeds the whole $1.40 rerun cap,
+            # so the hard stop is the ledger approval-group cap, checked before every request; here require
+            # room for one worst-case request (an active cell elsewhere still counts at its full ceiling).
+            batches = [stamp(b, data, approval) for b in batches]
+            spent = approval_spend(data, approval["reference"])
+            required = sum(max_cost_usd(b["model"], LIMITS["max_output_tokens"], data["models"]) for b in batches)
+        else:
+            spent = matrix_spend(data)
+            required = sum(Decimal(b["max_cost_usd"]) for b in batches)
         if spent + required > cap:
             return None
         data["batches"].extend(batches)
@@ -192,6 +209,20 @@ def matrix_spend(data):
     return total
 
 
+def estimate(cells, data=None):
+    """Archived cost of the same task/repetition in the v2 cell (v3 ids map back to v2), or None."""
+    data = data or read_json(LEDGER)
+    back = {v: k for k, v in V3_MODES.items()}
+    total, n = Decimal(0), 0
+    for c in cells:
+        v2 = "dm_" + c["id"].replace(f"__{c['mode']}__", f"__{back.get(c['mode'], c['mode'])}__")
+        costs = [batch_cost(data, v2 + s) for s in ("__eval", "__agent")]
+        if any(k for _, k in costs):
+            total += sum(x for x, _ in costs)
+            n += 1
+    return total, n
+
+
 def summary(log):
     data = read_json(LEDGER)
     groups = {}
@@ -257,7 +288,7 @@ def summary(log):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--plan", choices=["step12", "step13", "step14"])
+    parser.add_argument("--plan", choices=["core", "step12", "step13", "step14"])
     parser.add_argument("--model", default=EVAL_MODEL, choices=list(MODELS))
     parser.add_argument("--agent-version", choices=["v2", "v3"], default="v2",
                         help="v3 = harness-managed identity designs (single_v3/multi_v3)")
@@ -273,20 +304,32 @@ def main():
     todo = [c for c in cells if status(c) is None]
     print(f"{args.plan}: {len(cells)} cells, {len(cells) - len(todo)} already stored (reused, never re-run), "
           f"{len(todo)} to run")
+    v3 = args.agent_version == "v3"
+    approval = TEXT_APPROVAL if v3 else APPROVALS / f"{args.plan}_approval.json"
     if args.dry_run:
         for c in todo:
-            print("  would run", c["id"])
+            extra = "" if c["model"] == EVAL_MODEL else f" + dm_{c['id']}__agent"
+            print(f"  would run {c['id']} -> {(OUT / c['id']).relative_to(ROOT)}  batch dm_{c['id']}__eval{extra}")
+        cost, n = estimate(todo)
+        print(f"output folder: {OUT.relative_to(ROOT)}/<cell>; approval file: {approval.relative_to(ROOT)}"
+              f"{' (scope dev_matrix:' + args.plan + ')' if v3 else ''}")
+        print(f"estimated cost from archived v2 cells: ${cost:.4f} for {n}/{len(todo)} cells"
+              + (f" (~${cost * len(todo) / n:.4f} scaled)" if n and n < len(todo) else ""))
         return
-    approval = APPROVALS / f"{args.plan}_approval.json"
-    if not approval.exists():
-        raise SystemExit(f"No approval file {approval.relative_to(ROOT)}; ask the user first")
-    if args.model not in read_json(approval).get("models", [args.model]):
-        raise SystemExit("Model not covered by the approval")
+    appr = None
+    if v3:
+        appr = load_approval(approval, f"dev_matrix:{args.plan}", args.model, ROOT)
+        ref, cap = appr["reference"], appr["cap"]
+    else:
+        if not approval.exists():
+            raise SystemExit(f"No approval file {approval.relative_to(ROOT)}; ask the user first")
+        if args.model not in read_json(approval).get("models", [args.model]):
+            raise SystemExit("Model not covered by the approval")
+        ref = str(approval.relative_to(ROOT))
+        cap = Decimal(read_json(approval)["max_total_usd"])
     load_env()
-    ref = str(approval.relative_to(ROOT))
-    cap = Decimal(read_json(approval)["max_total_usd"])
     for i, c in enumerate(todo, 1):
-        spent = register(c, ref, cap)
+        spent = register(c, ref, cap, appr)
         if spent is None:
             print(f"STOP: worst-case cell would exceed approved matrix cap {cap}")
             break
