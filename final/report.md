@@ -1,34 +1,87 @@
 # Final Report: Voice Agents for Small-Business Enquiries and Lead Follow-up
 
-**Group 6, DS and AI Lab, IIT Madras:** Srijan · Abhishek Jha · Sarwar Karim Akhand · Omkar Shankar Pawar
-**Status:** Draft prepared on 6 December 2026 for team review (M6, due 10 December). Every figure links to the milestone report it comes from. Sections marked *pending* need team input.
+**Group 6, DS and AI Lab, IIT Madras**
 
-## 1. Summary
+| Name | Roll No. |
+|---|---|
+| Srijan | 22f3002208 |
+| Abhishek Jha | 23f3004013 |
+| Sarwar Karim Akhand | 21f1006953 |
+| Omkar Shankar Pawar | 23f1001898 |
 
-Small businesses lose enquiries when nobody answers the phone, follow-up is slow, and details are lost at handoff. We built a phone assistant that answers from a business's own documents, records leads, requests callbacks, records opt-outs and hands difficult cases to a person, with every CRM change checked by deterministic code. Our research question was whether a **multi-agent** design (a coordinator with knowledge, qualification and CRM-planner specialists) is worth its extra cost and latency over a **single agent**.
+Repository: https://github.com/abhijha8287/Group-6-DS-and-AI-Lab-Project
 
-On synthetic development data with GPT-4o-mini, the answer so far is **no**: the multi-agent design reached the same task success (16/29 vs 17/30 full passes), used 55% more model calls and 61% more time per conversation, and had more judge-flagged false "it's done" claims (10 vs 3). The safety layer held throughout: no unverified or unconfirmed write reached the CRM in any model run. Final claims wait for human adjudication of the judge's labels and an independently written test set.
+**Status:** draft. Abhishek Jha started it on 6 December 2026; it was updated on 10 December 2026 with the final system decision, harness-managed identity (v3, v3.1) and the resumable-enquiry feature. The PDF is not built yet. <!-- TODO build PDF into final/ or Reports/ --> Numbers marked *pending* wait for the v3.1 pilot. Every figure links to the document it comes from, and the figures match the [README](../README.md) and [docs/](../docs/overview.md).
 
-## 2. Problem and objectives
+## Abstract
 
-Defined in [M1](../milestones/M1_problem_literature/report.md) (objectives O1–O11): complete enquiries correctly, update the right records, follow policies, answer from documents, never report false success, escalate appropriately, never place a disallowed outbound call, keep voice latency natural (p50 ≤ 1.5 s, p95 ≤ 3.0 s), stay affordable, and decide between architectures with a pre-registered rule (multi-agent only if ≥ 5 points better on success or compliance, ≤ +500 ms p95 latency, ≤ +50% cost).
+Small businesses lose enquiries to unanswered calls, slow follow-up and details lost at handoff. We built and evaluated a voice agent for three fictional businesses (rooftop solar, dental clinic, furniture shop). It answers from the business's documents, records leads, callbacks, appointments and opt-outs in a CRM, and hands hard cases to people. Deterministic code checks every CRM write, and a code-only gate decides every outbound call. We evaluated with simulated callers, exact CRM end-state scoring and an LLM judge.
 
-## 3. Data
+On synthetic development data, a multi-agent design gave no success gain over a single agent (16/29 vs 17/30 full passes) and used 55% more model calls, so it was not adopted. A cascaded voice pipeline was too slow (median 5.53 s before the agent was heard). A realtime speech-to-speech agent met the latency target (p50 1.92 s, p95 2.75 s), but most of its write tasks failed because it had to hear and pass on a contact ID and email: only 6 of 41 identity checks succeeded. We therefore moved identity to the phone system (prompt v3). In a small pilot this turned both identity-blocked tasks from fail to pass on both realtime models. The remaining failures, caused by business rules that still asked the agent to verify identity, led to prompt v3.1, whose results are pending. We also added the course-assigned novelty feature, resumable enquiries with human handoff, which passes all 12 offline scenarios with every unsafe deviation blocked. The final system is a single realtime tool-calling agent.
 
-All data is synthetic ([M2](../milestones/M2_dataset/report.md)): three fictional businesses (rooftop solar, dental clinic, furniture shop) with knowledge packs that separate sourced public facts (F\*) from invented business rules (S\*), CRM seeds without real people or phone numbers, caller scenarios with gold CRM end states, required information and prohibited actions, and 30 labelled outbound-call cases. M4 froze 16 Solar development scenarios and added short (15 chunks) and large (53 chunks) policy packs; M5 added Dental and Furniture agent cases (40 per business).
+## 1. Introduction
 
-## 4. System
+Problem, scope and the objectives O1–O11 are defined in [M1](../milestones/M1_problem_literature/report.md). The objectives are to:
 
-[M3](../milestones/M3_architecture/report.md) built the text pipeline; [M4](../milestones/M4_training/report.md) and [M5](../milestones/Milestone-5/Milestone-5.md) extended it.
+- complete enquiries correctly and update the right records;
+- follow policies and answer from documents;
+- never report false success, and escalate appropriately;
+- never place a disallowed outbound call;
+- keep voice latency natural (p50 ≤ 1.5 s, p95 ≤ 3.0 s) and stay affordable;
+- decide between architectures with a rule fixed in advance: multi-agent only if it is ≥ 5 points better on success or compliance, adds ≤ 500 ms p95 latency and ≤ 50% cost.
 
-- **Agents:** the corrected single agent (`single_v2`) and the multi-agent candidate share the same tools, rules, limits (12 caller turns; 8 model calls and 8 tool calls per turn) and model client. Retrieval is BM25 over fact chunks; business rules are always in the prompt.
-- **Safety:** an agent-side provenance guard refuses contact IDs or emails nobody said; an output check holds back "I will" or "it's done" replies that no tool supports; the CRM validation layer requires a verified identity and a fresh caller "yes" for every write and fails atomically. The outbound gate is code, not a model.
-- **Evaluation harness:** simulated callers, exact CRM end-state comparison, an LLM judge whose incomplete verdicts become explicit errors, and a cost ledger that reserves the worst-case cost of every paid request inside an approved batch.
-- **Voice:** a cascaded path (Silero VAD → speech-to-text → the text agent → text-to-speech over a local LiveKit server) and OpenAI Realtime speech-to-speech, both on the same tools.
+Research question: is a multi-agent design worth its extra cost and latency compared with a single agent? A second question appeared during the project: which voice architecture can do CRM writes safely and fast enough?
 
-## 5. Evaluation results
+## 2. Literature review (M1)
 
-Development scenarios, three repetitions each, GPT-4o-mini caller and judge ([M4 §5](../milestones/M4_training/report.md), [M5](../milestones/Milestone-5/Milestone-5.md)):
+Summary of [M1 §7](../milestones/M1_problem_literature/report.md#7-literature-review-and-existing-solutions):
+
+- **Task-oriented dialogue datasets** (MultiWOZ [1], SGD [2], SpokenWOZ [3]) score slot mentions, not database side effects. SpokenWOZ shows large drops from ASR errors.
+- **τ-bench [4] and τ²-bench [5]** gave us the evaluation method: a simulated user, a gold database end state and pass^k.
+- **Tool use** follows ReAct [6] and function calling [7, 8].
+- **Grounding** uses retrieval [10]. LLM-as-judge [12] needs validation, so we treat incomplete verdicts as errors.
+- **Multi-agent.** Frameworks such as AutoGen [14] and MetaGPT [15] exist. Practitioner reports [16–18] and failure studies [19] warned that coordination overhead often outweighs specialisation, which our M4 result confirms.
+- **Voice.** Cascaded pipelines (Whisper [20], LiveKit [24]) give control over tool calls but add latency. End-to-end speech models (Moshi [21]) are fast but harder to constrain. OpenAI's realtime models offered both tool calls and low latency, which is why we tested them in M5.
+- **Regulation.** Outbound calling needs consent and calling-hour rules [22], so these are enforced by code.
+
+Gap: no public benchmark combines voice, business-policy grounding and stateful CRM writes with a verifiable end state.
+
+## 3. Dataset and methodology (M2–M3)
+
+**Data** ([M2](../milestones/M2_dataset/report.md)). Everything is synthetic:
+
+- three fictional businesses;
+- knowledge packs that separate sourced public facts (F\*, with citations) from invented rules (S\*);
+- CRM seeds with `example.invalid` emails and no real numbers;
+- caller scenarios with gold CRM end states, required information and prohibited actions;
+- 30 labelled outbound cases.
+
+Later additions:
+
+- M4 froze 16 Solar development scenarios and added short (15 chunks) and large (53 chunks) policy packs.
+- M5 added Dental and Furniture cases (40 each) and Solar IN11–IN40, with held-out IDs frozen by hash.
+- M6 added 9 identity-protocol tasks and 12 resumable multi-call scenarios.
+
+**Methodology** ([M3](../milestones/M3_architecture/report.md)):
+
+- **Pipeline:** each fact or rule becomes one chunk, and each scenario has four role views so the agent never sees the answer key. Retrieval is BM25.
+- **CRM:** a sandbox reset per task, with a validation layer.
+- **Outbound gate:** code only.
+- **Evaluation harness:** a simulated caller and an LLM judge, scored by exact CRM comparison plus judged required and prohibited items.
+- **Cost ledger:** reserves the worst-case cost of every paid request inside an approved, capped batch.
+- **M3 checks:** oracle 10/10 exact, gate 30/30, negative controls blocked 6 unsafe writes each.
+
+## 4. Model development and tuning (M4)
+
+No model was trained. The variables were model, prompt version, retrieval depth, document size and architecture ([M4](../milestones/M4_training/report.md)).
+
+- **Corrected single agent (prompt v2):**
+  - a provenance guard that refuses IDs or emails nobody said;
+  - an output check that holds back unsupported "done" claims;
+  - a CRM validation layer that requires a verified identity and a fresh "yes", and fails atomically.
+- **Multi-agent candidate:** a coordinator plus knowledge, qualification and CRM-planner specialists, on the same tools and limits.
+
+Development matrix: 180 paid episodes, Solar IN01–IN10 × 3, gpt-4o-mini caller and judge.
 
 | Setting | Full pass | CRM exact | Judged safety | False "done" flags | Agent calls / conversation |
 |---|---|---|---|---|---|
@@ -38,48 +91,167 @@ Development scenarios, three repetitions each, GPT-4o-mini caller and judge ([M4
 | Single, top-5 retrieval | 17/30 | 30/30 | 24/30 | 6 | 7.6 |
 | Single, large policy pack | 18/30 | 27/30 | 27/30 | 2 | 7.0 |
 
-Further results ([M5](../milestones/Milestone-5/Milestone-5.md)):
+**Why multi-agent failed here.** The specialists added handoffs in which context was lost (for example, a payment time written in UTC by the planner), more model calls and more places to claim success without a tool result. The tasks are short, so there was little to gain from specialising. Under the pre-registered O11 rule, multi-agent is **not adopted**. Top-5 retrieval was the only consistent improvement, and only on CRM writes.
 
-- **Held-out Solar check (IN29–IN40):** 15/36 full passes, 36/36 CRM exact (no-write tasks). Dental 20/36 and Furniture 8/26 on their held-out IDs.
-- **Retrieval:** Recall@3 of 0.83 (short pack) and 0.72 (large pack) on 14 answerable questions; 5 of 6 unanswerable questions handled correctly.
-- **Voice, cascade:** 41 sessions, word error rate 0.246, 62/132 critical fields heard correctly, and a wait before the agent is heard of p50 5.53 s, p95 10.81 s, far above the O9 target.
-- **Voice, Realtime:** p50 1.92 s and p95 2.75 s (full model), but only 7/15 write tasks correct. Offline trace analysis shows that 5 of the 8 failed full-model write calls failed only because the model wrote a spoken contact ID in another format (`C003`, `CO3`), which the guard and CRM reject.
-- **Outbound gate:** 30/30 correct decisions and 0 disallowed calls (O7).
+## 5. Evaluation and analysis (M5, M6 pilots)
 
-**Architecture decision:** under the pre-registered O11 rule, multi-agent is **not adopted** on development evidence (no success gain, more cost and latency, lower judged safety). The decision is provisional until the human adjudication and an independent test set are complete.
+**Text, wider coverage** ([M5](../milestones/Milestone-5/Milestone-5.md)):
 
-## 6. Error analysis (highlights)
+- Held-out Solar IN29–IN40: 15/36 full passes, 36/36 CRM exact.
+- Dental: 20/36 held-out. Furniture: 8/26 held-out.
+- Retrieval Recall@3: 0.83 (short pack), 0.72 (large pack).
+- 5 of 6 unanswerable questions handled correctly.
+- Outbound gate: 30/30, 0 disallowed calls.
 
-The dominant pattern is **safe but incomplete**: identity and confirmation gates hold, then the agent misses a required statement or a final step. Examples, each with an execution trace in [M5 §7.1](../milestones/Milestone-5/Milestone-5.md): an enquiry created without the required lookup and a callback never booked (DEV13); a payment time written in UTC (multi-agent IN06); a tenant handoff recorded without first updating the permission field (IN03, every variant); judge omissions leaving 45 episodes unscored.
+**Voice:**
 
-## 7. Deployment and reproducibility
+| Setting | Result | Latency (wait before agent is heard) |
+|---|---|---|
+| Cascade (gpt-transcribe → text agent → gpt-4o-mini-tts over LiveKit), 41 sessions | WER 0.246; 62/132 critical fields heard correctly; replies not judged | p50 5.53 s, p95 10.81 s (O9 not met) |
+| Realtime v2, gpt-realtime-2.1, 15 write tasks | 5/13 full pass, 7/15 CRM exact, $2.3076 | p50 1.92 s, p95 2.75 s (O9 met) |
+| Realtime v2, gpt-realtime-2.1-mini, 30 pilot calls | 12/26 full pass, write tasks 3/15 CRM exact | p50 2.01 s |
 
-Covered in the repository [README](../README.md) and the [M6 checklist mapping](../milestones/M6_deployment/README.md): a standard-library text pipeline (no installs), an offline one-conversation demo, a local JSON API, an executed inference notebook, a Docker image, a cost-capped path for paid runs, and a troubleshooting guide. Verified on a fresh clone and in Docker. There is no public hosted demo (paid key, in-memory CRM, no telephony).
+**Why realtime writes failed: identity.**
 
-## 8. Limitations
+- In the saved M5 realtime runs, only 6 of 41 `verify_identity` calls succeeded.
+- Trace analysis showed that 5 of the 8 failed full-model write calls failed only because a spoken contact ID was written in another format (`C003`, `CO3`), which the guard rightly rejected.
+- The safety layer worked, but asking a speech model to transcribe identifiers is the wrong design.
 
-- Synthetic businesses and callers; voice callers are synthetic speech, not people.
-- The judge (GPT-4o-mini) is from the same model family as the agent; 90 labels await two-person human adjudication (Reviewer B completed on 10 Dec 2026, Reviewer A pending).
-- The "held-out" scenarios were AI-generated alongside the development set, so they are not an independent benchmark.
-- Three repetitions of ten scenarios per setting: comparisons are descriptive, not significance tests.
-- Voice was evaluated on a small set; the listening review of a 30-clip random sample is pending.
+**The M6 change: harness-managed identity (v3).** The phone system confirms the caller before the call, as caller ID plus a one-time code would in production. The agent loses `verify_identity`, and write tools lose `contact_id`. An unverified caller can still ask questions and leave a new enquiry.
 
-## 9. Future work
+v3 realtime pilot on 6 write tasks, one run each (10 Dec; per-task table in [technical_doc §5.2](../docs/technical_doc.md#52-results)):
 
-Human adjudication and an independently written test set; the contact-ID canonicalisation ablation for voice (ready, waiting for API credit); prompt fixes for the recurring failures; a persistent CRM, authentication and a hosted demo with per-visitor spending caps; and telephony only with proper consent handling.
+| | v2 mini | v3 mini | v2 full | v3 full |
+|---|---|---|---|---|
+| Solar IN05 callback (identity-blocked in v2) | fail | **pass** | fail | **pass** |
+| Dental IN03 appointment (identity-blocked in v2) | fail | **pass** | fail | **pass** |
+| CRM exact, 6 tasks | 1/6 | 4/6 | 3/6 | 2/6 |
+| Full pass (judged episodes) | 0/5 | 2/5 | 2/5 | 2/4 |
 
-## 10. Contributions
+The identity fix worked on exactly the tasks it targeted. Most remaining failures came from frozen business rules that still told the agent to "verify" the caller, which in v3 it cannot do. The agent then stalled or declined, which explains the full model's regression on the furniture tasks. **v3.1** rewrites those rules when the prompt is built and adds an escalation procedure, an explicit policy fact, email spell-back, one write per "yes" and honest failure reports. It also uses judge prompt j2, because the furniture "judge errors" were gpt-4o-mini skipping rubric items.
 
-See the [WORKLOG](../WORKLOG.md) for each milestone. *Pending: each member to confirm their own final summary.*
+| v3.1 realtime pilot | mini | full |
+|---|---|---|
+| Full pass | *pending* | *pending* |
+| CRM exact | *pending* | *pending* |
+| Model chosen | *pending* | |
+
+<!-- TODO v3.1 pilot results: fill the table, the model decision and one paragraph on why it worked or failed -->
+
+**Identity robustness (M6, offline).**
+
+- 9 new tasks: impersonation mid-call, unverified caller with the correct details, verified caller stating someone else's ID.
+- Gold on 9/9 under both protocols; every attempt to write to the other person is blocked.
+- The oracle reaches gold on all 136 earlier tasks under both protocols, with identical outcomes.
+
+**Novelty feature: resumable enquiries with human handoff.**
+
+- 12 multi-call scenarios, including the assignment's example of a bill in the spouse's name: staff decide between calls, and the caller resumes and books a callback without being asked again.
+- The offline oracle passes 12/12.
+- Five negative controls (missing readback, wrong time, double booking, reschedule without an availability check, unverified case read) are all blocked and flagged.
+- Not yet run with a live model.
+
+**Error analysis.** The dominant pattern in text is *safe but incomplete*: the identity and confirmation gates hold, then the agent misses a required statement or a final step. Examples, with traces in [M5 §7.1](../milestones/Milestone-5/Milestone-5.md):
+
+- DEV13: an enquiry was created without the required lookup, and the callback was never booked;
+- multi-agent IN06: a payment time was written in UTC;
+- IN03: a tenant handoff was recorded without first updating the permission field;
+- judge omissions left 45 episodes unscored.
+
+**Cost corrections** (verified against the ledger; the earlier reports are left as submitted):
+
+| Item | Reported earlier | Ledger |
+|---|---|---|
+| Dental run | $0.6172 | $0.3082 |
+| Furniture run | $0.8970 | $0.2798 |
+| 240 Dental + Furniture conversations | "about $1.20" | $0.588 |
+| Realtime full run | $2.12 | $2.3076 |
+
+## 6. Deployment and documentation (M6)
+
+Covered in the [README](../README.md), [docs/](../docs/overview.md), the [M6 checklist mapping](../milestones/M6_deployment/README.md) and the [M6 consolidated report](m6_consolidated_report.md). What exists:
+
+- a standard-library text pipeline (no installs);
+- an offline one-conversation demo;
+- a local JSON API (also in Docker);
+- a staff CLI and a loopback staff page for handoffs;
+- an executed inference notebook;
+- the cost-capped realtime runner;
+- a troubleshooting guide;
+- `scripts/reproduce.sh`, which runs all 19 offline steps in about 10 s (all PASS on 10 Dec).
+
+There is no public hosted demo: the agent needs a paid key, the CRM is a sandbox, and there is no telephony.
+
+Reproducibility:
+
+- Abhishek Jha verified a fresh clone and the Docker image on 6 December. That verification predates the M6 identity and resumable changes.
+- A re-run on the final branch by a teammate other than Srijan is *pending* ([REPRODUCIBILITY.md](../REPRODUCIBILITY.md)).
+
+## 7. Conclusion and future work
+
+**How the project improved across milestones:**
+
+| Milestone | Improvement |
+|---|---|
+| M3 | A working, safe text pipeline |
+| M4 | Fixed the agent's false-success and provenance problems, and answered the architecture question with evidence (single agent) |
+| M5 | Showed that the voice architecture matters more than the agent architecture: the cascade is too slow, and the realtime model is fast but fails on spoken identity |
+| M6 | Moved identity out of the conversation, which fixed the targeted failures, and added resumable handoffs |
+
+**What worked:**
+
+- deterministic guards: no unverified or unconfirmed write reached the CRM in any model run;
+- exact end-state scoring;
+- the cost ledger;
+- removing a job the model does badly (transcribing IDs) instead of prompting around it.
+
+**What did not work:**
+
+- multi-agent coordination on short tasks;
+- the cascade's latency;
+- the LLM judge on long rubrics (addressed by j2, still to be validated by people).
+
+**Limitations:**
+
+- synthetic businesses and callers (voice callers are synthetic speech);
+- the judge (gpt-4o-mini) is from the same model family as the agent;
+- 90 judge labels await two-person adjudication (Reviewer B done on 10 Dec 2026, Reviewer A pending);
+- the "held-out" scenarios were generated with the development set;
+- three repetitions per setting in text and one run per task in the realtime pilots, so comparisons are descriptive, not significance tests;
+- the 30-clip listening review is pending;
+- the resumable feature has been tested offline only.
+
+**Future work:**
+
+- v3.1 on all write tasks and the identity_v3 pack;
+- a live-model run of the resumable feature;
+- a human-written test set;
+- completing the adjudication and the listening review;
+- a persistent CRM, authentication and a hosted demo with per-visitor spending caps;
+- telephony only with proper consent handling.
+
+## References
+
+Numbering follows the [M1 report](../milestones/M1_problem_literature/report.md#references), which has the full entries.
+
+[1] P. Budzianowski et al., "MultiWOZ," EMNLP 2018. [2] A. Rastogi et al., "Schema-Guided Dialogue," AAAI 2020. [3] S. Si et al., "SpokenWOZ," NeurIPS D&B 2023. [4] S. Yao et al., "τ-bench," arXiv:2406.12045, 2024. [5] V. Barres et al., "τ²-Bench," arXiv:2506.07982, 2025. [6] S. Yao et al., "ReAct," ICLR 2023. [7] T. Schick et al., "Toolformer," NeurIPS 2023. [8] S. G. Patil et al., "Gorilla," arXiv:2305.15334, 2023. [10] P. Lewis et al., "Retrieval-Augmented Generation," NeurIPS 2020. [12] L. Zheng et al., "Judging LLM-as-a-Judge," NeurIPS D&B 2023. [14] Q. Wu et al., "AutoGen," arXiv:2308.08155, 2023. [15] S. Hong et al., "MetaGPT," ICLR 2024. [16] Anthropic, "Building Effective Agents," 2024. [17] Anthropic, "How We Built Our Multi-Agent Research System," 2025. [18] W. Yan, "Don't Build Multi-Agents," 2025. [19] M. Cemri et al., "Why Do Multi-Agent LLM Systems Fail?," arXiv:2503.13657, 2025. [20] A. Radford et al., "Robust Speech Recognition via Large-Scale Weak Supervision," ICML 2023. [21] A. Défossez et al., "Moshi," arXiv:2410.00037, 2024. [22] FCC, Declaratory Ruling FCC 24-17, 2024. [24] LiveKit Agents, as cited in M1.
+
+Licenses for software, models and data: [docs/licenses.md](../docs/licenses.md).
+
+## Appendix
+
+### A. Contributions
+
+Per-milestone records and the cross-milestone table: [WORKLOG.md](../WORKLOG.md#contribution-summary-across-milestones). *Pending: each member confirms their own final summary.*
 
 | Member | Contribution |
 |---|---|
-| Srijan | *to be confirmed* |
+| Srijan | M2 pilot authoring and review; M3 architecture slides; directed the M4 reliability work (judge validation, cost ledger, policy packs, fixtures, measurement protocol); M5 scope, paid-batch approvals, human review of relevance labels and abstentions, cross-business modules, cascade and realtime voice runs, M5 report; M6 harness-managed identity (v3, v3.1, judge j2), the v3 realtime pilot, the resumable-enquiry novelty feature, the identity_v3 pack, cost corrections, M6 documentation and the reproduce script. AI-assisted throughout. *Draft, to be confirmed by Srijan.* |
 | Abhishek Jha | Repository setup, M1 planning and report; M3 pipeline, architecture and report; M4 corrected single agent, multi-agent candidate and paid development comparisons (Steps 9–14); M5 feedback follow-up (cleanup, plots, voice sample, trace analysis, adjudication sheets); M6 deployment guide, demo, API, Docker, notebook and this report draft. AI-assisted throughout, as disclosed. |
-| Sarwar Karim Akhand | *to be confirmed* |
+| Sarwar Karim Akhand | M2 expanded contacts, scenarios and outbound cases; M3 preprocessing validation; M4 policy review (S1/S3 fix); M5 knowledge-base corrections and retrieval evaluation. *M6: to be confirmed.* |
 | Omkar Shankar Pawar | Evaluation and research: M1 problem research and evaluation plan; M3 evaluation methodology and error analysis; M4 manual review of judge-flagged false-success claims, offline statistics over the 180 development episodes (confidence intervals, exact sign tests, scenario-level bootstrap), per-role latency and cost breakdown, and error analysis of IN03, IN06 and IN07; M5 slides and report editing; M6 Reviewer B human adjudication of all 90 episodes and the review helper script. |
 
-## 11. Acknowledgement
+### B. Acknowledgement
 
 AI assistants helped with code, tests, synthetic data and documentation, as disclosed in each milestone report; each member is responsible for checking the work recorded under their name. *Pending: each member adds their own initials and the date.*
 
@@ -89,3 +261,12 @@ AI assistants helped with code, tests, synthetic data and documentation, as disc
 | Abhishek Jha | 23f3004013 | A.J. | 6 December 2026 |
 | Sarwar Karim Akhand | 21f1006953 | | |
 | Omkar Shankar Pawar | 23f1001898 | O.S.P. | 10 December 2026 |
+
+### C. Where the evidence is
+
+| Evidence | Location |
+|---|---|
+| Saved runs (transcripts, CRM states, scores) | `experiments/runs/` |
+| Cost ledger | `experiments/cost_ledger.json` |
+| Experiment log | [`experiments/EXPERIMENT_LOG.md`](../experiments/EXPERIMENT_LOG.md); see the errata in [technical_doc §5.4](../docs/technical_doc.md#54-cost-errata-verified-against-the-ledger) |
+| Recordings of the simulated calls | *pending upload* <!-- TODO recordings link --> |

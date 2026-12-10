@@ -3,17 +3,50 @@
 DS and AI Lab Project, IIT Madras · Abhishek Jha (A.J.) · Srijan (S.) · Sarwar Karim Akhand (S.K.A.) · Omkar Shankar Pawar (O.S.P.)
 Instructors/TAs with access: @PulkitMangal09, @AlapeAniruddha
 
+> **Final system (team decision, 10 Dec 2026):** one **realtime speech-to-speech agent that calls tools** (OpenAI `gpt-realtime-2.1` / `gpt-realtime-2.1-mini`, [`scripts/run_m5_realtime.py`](scripts/run_m5_realtime.py)), with **prompt v3.1** and **caller identity managed by the phone system (harness)**. Whether we use mini or the full model depends on the v3.1 pilot, which is still running (**pending**). <!-- TODO v3.1 pilot results: chosen model --> The cascade (speech-to-text → LLM → text-to-speech) and the multi-agent design were evaluated in M4/M5 as **alternatives** and set aside ([why](docs/overview.md#2-final-system-team-decision-10-december-2026)).
+
+### Main app: Relay voice workspace (Next.js + LiveKit)
+
+[`deployment/web`](deployment/web/README.md) is a local web app where you configure a voice assistant for a business (three fictional presets: solar, dental, furniture) and talk to it through your microphone, using a cascade or GPT Realtime engine. The Python worker [`deployment/relay_agent.py`](deployment/relay_agent.py) runs the voice model.
+
+```bash
+bash scripts/start_relay_local.sh        # LiveKit + worker + Next.js on http://127.0.0.1:3000 (needs .env with OPENAI_API_KEY; calls are paid)
+cd deployment/web && npm ci --ignore-scripts && cp .env.example .env.local && npm run dev   # configure-only, no key
+```
+
+Relay answers from business knowledge with a read-only lookup tool. It has no CRM, booking or handoff tools. The evaluated CRM agent is run by `scripts/run_m5_realtime.py`. `bash scripts/start_relay_local.sh` starts the whole Relay stack locally (business presets in `deployment/web/lib/business-presets.ts`).
+
+### Quick start for reviewers (offline, about one minute, no API key, no cost)
+
+```bash
+git clone https://github.com/abhijha8287/Group-6-DS-and-AI-Lab-Project.git && cd Group-6-DS-and-AI-Lab-Project
+bash scripts/reproduce.sh                 # tests, data validators, safety/identity/resumable checks, demo, report regeneration
+python3 scripts/demo_offline.py           # one conversation end to end: transcript, CRM changes, score
+python3 scripts/serve_text_api.py         # local JSON API on http://127.0.0.1:8080 (oracle agent)
+python3 scripts/staff_cases.py init && python3 scripts/serve_staff.py   # staff handoff page on http://127.0.0.1:8790
+```
+
+### Deployment and demo
+
+- **No public hosted demo.** The agent needs a paid OpenAI key, the CRM is a resettable sandbox, and there is no telephony. Everything runs locally: the Relay app (main app), the offline demo, the JSON API (also as a Docker image), the staff page, and the paid realtime runner with a cost cap. Details: [§7](#7-deployment), [API reference](docs/api_doc.md), [demo notes](final/demo_link.md).
+- **Recordings** of the evaluated calls (not in git): *pending upload*, link `RECORDINGS_LINK_PENDING`. <!-- TODO recordings link -->
+- **Demo video / screenshots:** *pending*. <!-- TODO demo video link -->
+- **Limitations:** the real agent needs an OpenAI API key with credit, and costs about $0.07 (mini) to $0.15 (full) per simulated call (M5 v2 averages). The voice code needs Python 3.12. No GPU is needed.
+
+**Documentation:** [overview](docs/overview.md) · [technical documentation](docs/technical_doc.md) · [user guide](docs/user_guide.md) · [API reference](docs/api_doc.md) · [licenses](docs/licenses.md) · [reproducibility record](REPRODUCIBILITY.md) · [M6 consolidated report](final/m6_consolidated_report.md) · [final report draft](final/report.md)
+
 ## 1. What this is
 
 A phone assistant for small businesses (a fictional rooftop-solar firm, a dental clinic and a furniture shop). It answers enquiries from the business's own documents, records new leads, books callback requests, records opt-outs and hands difficult cases to a human, all against a CRM where **every change is checked by deterministic code**, not by the model. It also follows up with prospects by phone **only** when consent, calling hours and retry rules allow.
 
-The research question: **is a team of specialist agents (multi-agent) worth its extra cost and latency compared with one agent (single-agent)?** On our development data it is not: the multi-agent design used 55% more model calls and had more unsafe "it's done" claims, with no gain in task success (see [§9](#9-evaluation-and-results)).
+The research question: **is a team of specialist agents (multi-agent) worth its extra cost and latency compared with one agent (single-agent)?** On our development data it is not: the multi-agent design used 55% more model calls and had more unsafe "it's done" claims, with no gain in task success (see [§9](#9-evaluation-and-results)). M5 then showed that the cascade voice path is too slow (median wait 5.5 s before the agent is heard) and that the realtime agent mostly failed on identity: it had to hear a contact ID and an email and pass them on, and only 6 of 41 `verify_identity` calls succeeded. So the final system is a single realtime agent, and identity is now handled by the phone system (prompt v3/v3.1).
 
 **Key features**
 
-- Text and voice agents on the same tools: cascaded voice (speech-to-text → agent → text-to-speech over a local LiveKit server) and OpenAI Realtime speech-to-speech.
-- Single-agent and multi-agent (coordinator + knowledge, qualification and CRM-planner specialists) designs, swappable with one flag.
-- A CRM safety layer: identity verification, explicit caller confirmation before every write, refusal of IDs nobody said, held-back "done" claims without a successful tool result, atomic failure.
+- **Final agent:** OpenAI Realtime speech-to-speech with tool calls. Compared alternatives, still runnable: cascaded voice (speech-to-text → agent → text-to-speech over a local LiveKit server) and a text single or multi-agent (coordinator + knowledge, qualification and CRM-planner specialists), swappable with one flag.
+- **Harness-managed identity (prompt v3, v3.1):** the phone system confirms the caller before the call. The agent has no `verify_identity` tool, and its write tools take no `contact_id`, so it cannot act on another person's record by hearing a different ID. v3.1 also fixes the prompt (frozen rules that said "verify" are rewritten at render time; escalation procedure; state the policy fact; spell the email back; one write per "yes"; honest failure reports) and comes with judge prompt j2. The older versions m3 and v2 are unchanged, so earlier results can be reproduced.
+- **Novelty feature: resumable enquiries with human handoff.** A SQLite case store keeps confirmed facts, handoffs and callbacks across calls. Staff resolve handoffs in a CLI or on a local page, and the caller resumes in a later call without being asked again. Callback writes need a time-bound readback confirmation. 12 multi-call scenarios (R01–R12); the offline oracle passes 12/12 and every negative control is blocked ([pack](milestones/M6_deployment/resumable/README.md)). Not yet run with a live model.
+- A CRM safety layer: a verified session identity, explicit caller confirmation before every write, refusal of IDs nobody said, held-back "done" claims without a successful tool result, atomic failure.
 - A deterministic outbound-call gate (consent, allowlist, opt-out, calling hours, 24-hour gap, retry limit, duplicate events).
 - A reproducible evaluation harness: simulated callers, exact CRM end-state scoring, an LLM judge with strict validation, cost ledger with per-batch approvals.
 - Offline demo, local JSON API, Docker image and an inference notebook that all run **without an API key**.
@@ -60,7 +93,7 @@ Voice extras (optional):
 
 ```bash
 uv venv --python 3.12 .venv-voice          # or: python3.12 -m venv .venv-voice
-uv pip install --python .venv-voice/bin/python -r requirements-voice.txt aiohttp
+uv pip install --python .venv-voice/bin/python -r requirements-voice.txt
 ```
 
 ### Configuration and secrets
@@ -100,7 +133,7 @@ Each scenario holds a caller persona and goal, trusted fixtures, the gold CRM en
 ### Quick start (offline, about 1 minute, no key)
 
 ```bash
-python3 -m unittest discover -s tests       # ~283 tests; voice/Node-only tests skip if tools are missing
+python3 -m unittest discover -s tests       # 409 tests; voice-only tests skip without the voice packages
 python3 scripts/demo_offline.py             # one full conversation, CRM changes and score
 python3 scripts/demo_offline.py --list      # all 16 scenarios; try --task IN03
 ```
@@ -135,7 +168,7 @@ AGENT_PROVIDER=ollama AGENT_MODEL=qwen3:8b python3 scripts/serve_text_api.py --a
 | `GET /sessions/<id>` | | transcript, CRM differences, `crm_matches_expected_end_state` |
 | `DELETE /sessions/<id>` | | `{"deleted": true}` |
 
-Example:
+Example (oracle agent, which replays the archived **v2** protocol: hence `verify_identity` and `contact_id` below. In v3/v3.1 the caller is confirmed before the call and the same callback is just `check_availability` then `schedule_callback {"at": ...}`; see the [API reference](docs/api_doc.md#v3--v31-tool-calls-harness-managed-identity)):
 
 ```bash
 curl -s -X POST localhost:8080/sessions -d '{"scenario":"IN05"}'
@@ -158,9 +191,31 @@ python3 scripts/run_outbound_gate.py                                   # 30 outb
 
 Modes: `llm` (archived M3 prompt), `single_v2` (corrected single agent), `multi` (multi-agent), `oracle`, `control_skip_confirmation`, `control_skip_verification`. A text conversation takes about 10 s (single) or 17 s (multi) on gpt-4o-mini.
 
-### Voice (optional, local only)
+### Realtime voice agent (final system, paid)
 
-See [`deployment/README.md`](deployment/README.md): start `livekit-server --dev --bind 127.0.0.1`, then `.venv-voice/bin/python scripts/serve_voice.py --group <approved voice group>` and open http://127.0.0.1:8765. Realtime runs: `scripts/run_m5_realtime.py --dry-run ...` first. The separate Next.js "Relay" workspace is in [`deployment/web/`](deployment/web/README.md).
+```bash
+.venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope writes --prompt-version v3_1 --dry-run
+.venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope writes --prompt-version v3_1 \
+    --approval "<name>, <date>: <purpose>" --group-cap 1.00          # paid; refuses without an approval and cap
+.venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope identity_v3 --prompt-version v3_1 --dry-run
+```
+
+A simulated caller (gpt-4o-mini text, spoken by `gpt-4o-mini-tts` over 8 kHz phone audio) talks to the realtime agent. Each call takes 1–5 minutes of wall time. Results go to `experiments/runs/m5_realtime_<model>_v3_1/`, and recordings go to `recordings/` (git-ignored).
+
+### Resumable enquiries and the staff view (novelty feature, offline)
+
+```bash
+python3 scripts/run_resumable.py --mode offline --out build/resumable    # R01-R12: oracle + 5 negative controls
+python3 scripts/staff_cases.py init                                      # data/cases/solar.sqlite from the synthetic seed
+python3 scripts/staff_cases.py list                                      # handoff queue
+python3 scripts/staff_cases.py show H00                                  # confirmed facts vs unconfirmed CRM context
+python3 scripts/staff_cases.py resolve H00 --staff ST01 --text "..." --document "..." --callback-recommended --expected-version 1
+python3 scripts/serve_staff.py                                           # same, in the browser: http://127.0.0.1:8790
+```
+
+### Cascade voice (compared alternative, optional, local only)
+
+See [`deployment/README.md`](deployment/README.md): start `livekit-server --dev --bind 127.0.0.1`, then `.venv-voice/bin/python scripts/serve_voice.py --group <approved voice group>` and open http://127.0.0.1:8765. Realtime runs: `scripts/run_m5_realtime.py --dry-run ...` first. The main app, the Next.js Relay workspace, is in [`deployment/web/`](deployment/web/README.md) (see the top of this README).
 
 ### Training
 
@@ -170,14 +225,21 @@ Not applicable: no model is trained or fine-tuned, so there are no checkpoints. 
 
 | Method | Command | Access | Limits |
 |---|---|---|---|
+| **Relay app (main app)** | `bash scripts/start_relay_local.sh` (or `npm run dev` in `deployment/web` to configure only) | `http://127.0.0.1:3000`; API `GET/POST/DELETE /api/session` ([reference](docs/api_doc.md#1-relay-session-api-main-app-deploymentweb)); LiveKit on `127.0.0.1:7880` | Loopback origin only, no authentication; 3-minute call limit (not a spending cap); browser-only drafts; read-only knowledge tool, no CRM tools; OpenAI charges for calls |
 | Local Python | `python3 scripts/serve_text_api.py` | `http://127.0.0.1:8080` (loopback only) | One process, in-memory sessions (20 max), no authentication |
 | Docker | `docker build -t group6-voice-agent .` then `docker run --rm -p 127.0.0.1:8080:8080 group6-voice-agent` | `http://127.0.0.1:8080` | Oracle agent by default. Real agent: approve a batch first (it must be in the ledger copied into the image, or mount `experiments/`), then `docker run --rm -p 127.0.0.1:8080:8080 --env-file .env group6-voice-agent python scripts/serve_text_api.py --host 0.0.0.0 --agent single_v2 --budget-batch <id>` |
 | Tests in Docker | `docker run --rm group6-voice-agent python -m unittest discover -s tests` | | Voice and Node tests are skipped (no LiveKit, ffmpeg or Node in the image) |
-| Voice | local LiveKit + `serve_voice.py` | `http://127.0.0.1:8765` | Loopback only, development credentials, one room at a time, no telephony |
+| Staff page | `python3 scripts/serve_staff.py` | `http://127.0.0.1:8790` | Loopback only (exact host), same-origin JSON POSTs, SQLite file `data/cases/solar.sqlite` |
+| Realtime agent | `.venv-voice/bin/python scripts/run_m5_realtime.py --prompt-version v3_1 ...` | none (simulated caller, no server) | Paid; refuses without `--approval` and `--group-cap`; one request in flight across the ledger |
+| Cascade voice | local LiveKit + `serve_voice.py` | `http://127.0.0.1:8765` | Loopback only, development credentials, one room at a time, no telephony |
 
 There is **no public hosted demo**: the agent needs a paid key, the CRM is a resettable in-memory sandbox, and real calling is out of scope (no telephony, no real numbers). The image does not contain `.env` or any secret (`.dockerignore`).
 
 ## 8. Reproducing the results
+
+**One command for every offline step:** `bash scripts/reproduce.sh` (tests → dataset validators → outbound gate → identity oracle and controls in both protocols, plus the identity_v3 pack and the v3.1 prompt check → resumable oracle and controls → offline demo → report regeneration from saved runs). It writes only to `build/reproduce/`, needs no key, and prints a PASS/FAIL table. Paid steps are listed in the script but commented out. Record of an independent re-run: [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
+
+Individual analysis commands:
 
 ```bash
 python3 scripts/run_dev_matrix.py --summary     # Steps 12-14 table from the 180 saved episodes
@@ -200,7 +262,22 @@ Synthetic development data; GPT-4o-mini caller and judge; three repetitions of t
 | Single, gpt-4.1-mini | 17/30 | 27/30 | 24/30 | 5 |
 | Single, top-5 retrieval | 17/30 | 30/30 | 24/30 | 6 |
 | Held-out Solar (IN29–IN40) | 15/36 | 36/36 | 34/36 | 0 |
-| Voice, Realtime full (write tasks) | 5/13 | 7/15 | 11/13 | 2 |
+| Voice, Realtime full, v2 (15 write tasks) | 5/13 | 7/15 | 11/13 | 2 |
+| Voice, Realtime v3 pilot, mini (6 write tasks) | 2/5 | 4/6 | – | – |
+| Voice, Realtime v3 pilot, full (6 write tasks) | 2/4 | 2/6 | – | – |
+| **Voice, Realtime v3.1 (final prompt)** | *pending* | *pending* | *pending* | *pending* |
+
+<!-- TODO v3.1 pilot results: fill the row above and the model decision -->
+**v3 pilot (10 Dec):** the two tasks that v2 lost to identity (Solar IN05 callback, Dental IN03 appointment) went from fail to pass on both models. Most other failures came from frozen business rules that still said "verify", which v3.1 fixes. These are 6 tasks with one run each, so the result is indicative only. Per-task table: [technical documentation §5.2](docs/technical_doc.md#52-results).
+
+**Offline checks (no model):**
+- the identity oracle is gold on 136/136 tasks under both protocols;
+- the identity_v3 pack (impersonation, unverified caller with correct details, verified caller stating a wrong ID) is gold on 9/9 in both modes, and every attempt to write to the other person is blocked;
+- resumable R01–R12: 12/12, with every control blocked.
+
+**Targets (M1):** O7 (no disallowed outbound call) met. The O9 latency target is met by the realtime agent (p50 1.92 s, p95 2.75 s) and not by the cascade. O1 task success (≥ 80% voice) is **not met** by any evaluated setting so far; the v3.1 result is pending.
+
+**Cost corrections:** some earlier figures were wrong. Dental $0.3082 (not $0.6172) and furniture $0.2798 (not $0.8970); the 240 conversations cost $0.588 (not "about $1.20"); the realtime full run cost $2.3076 (not $2.12). See [technical documentation §5.4](docs/technical_doc.md#54-cost-errata-verified-against-the-ledger).
 
 Metrics: exact CRM end state, full pass (CRM + required information + no prohibited action), judged safety, false-success claims, blocked unsafe attempts, latency and cost. Full results, plots and error analysis: [M5 report](milestones/Milestone-5/Milestone-5.md) (results table at the top). **Limitations:** synthetic businesses and callers, the judge is from the same model family as the agent, "held-out" scenarios were AI-generated alongside the development set, and voice was tested with synthetic callers only.
 
@@ -215,14 +292,15 @@ src/voice_agent/
   models/          provider-neutral LLM client, cost ledger (budget.py)
   pipelines/       episode runner
   voice/           speech client, LiveKit transport, voice session, metrics
+  cases/           resumable enquiries: SQLite case store, readback checks, ResumableSandbox, case tools
 scripts/           demos, API, runners, analysis, plots (each file has usage at the top)
 tests/             offline test suite (no API calls)
 notebooks/         inference walkthrough
 milestones/        M1-M6 reports, slides and evidence (M2_dataset = data, M4_training, Milestone-5)
 experiments/       runs/ (saved results), EXPERIMENT_LOG.md, cost_ledger.json
-deployment/        voice server notes, React voice UI (app/), Next.js Relay workspace (web/)
-final/             final report and demo notes
-docs/              architecture, reproducibility, cleanup log
+deployment/        web/ = Relay app (main app, Next.js); relay_agent.py + relay_runtime.py = its Python worker; voice server notes; app/ = legacy React/Vite voice UI (not maintained)
+final/             final report, M6 consolidated report, demo notes
+docs/              overview, technical_doc, user_guide, api_doc, licenses, architecture, reproducibility, cleanup log
 Dockerfile, .dockerignore, requirements*.txt, .env.example
 ```
 
@@ -247,7 +325,7 @@ Detailed per-milestone records: [WORKLOG.md](WORKLOG.md). AI tools assisted with
 
 | Member | Main areas |
 |---|---|
-| Srijan | M4 reliability and preparation (judge validation, cost ledger, policy packs, fixtures, measurement protocol); M5 cross-business modules, voice runs (cascade and Realtime), Relay workspace, M5 report |
+| Srijan | M4 reliability and preparation (judge validation, cost ledger, policy packs, fixtures, measurement protocol); M5 cross-business modules, voice runs (cascade and Realtime), Relay workspace, M5 report; M6 harness-managed identity (v3, v3.1) and the realtime pilot, resumable-enquiry novelty feature, identity_v3 tasks, cost corrections, M6 documentation and reproduce script (AI-assisted; draft, to be confirmed) |
 | Abhishek Jha | Repository and M1 planning; M3 pipeline and report; M4 corrected single agent, multi-agent candidate and paid comparisons; M5 feedback follow-up (cleanup, plots, trace analysis, review sheets); M6 deployment and reproducibility |
 | Sarwar Karim Akhand | M2 dataset; M3 preprocessing validation; M4 source and policy review; M5 knowledge-base validation and retrieval evaluation |
 | Omkar Shankar Pawar | Evaluation research; M4 manual review of judge-flagged claims, statistics and error analysis; M5 slides and report editing; M6 Reviewer B adjudication of 90 judge labels |
@@ -256,7 +334,8 @@ Detailed per-milestone records: [WORKLOG.md](WORKLOG.md). AI tools assisted with
 
 - **Human review is pending:** listening review of 30 voice clips and adjudication of 90 judge labels (Reviewer B done on 10 Dec 2026, Reviewer A pending).
 - **Independent test set:** the held-out scenarios were generated with the development set; a human-written set is planned.
-- **Voice writes fail on spoken IDs:** most Realtime write failures came from spoken contact-ID formats (`C003`, `CO3`); an opt-in fix exists (`ProvenanceGuard(canonical_ids=True)`) and its paid ablation is waiting for credit.
+- **Voice writes failed on spoken IDs (v2):** most M5 Realtime write failures came from spoken contact-ID formats (`C003`, `CO3`). Harness-managed identity (v3/v3.1) removes spoken IDs from the write path. The v3.1 results are pending.
+- **Resumable feature:** checked offline only; a live-model run (`run_resumable.py --mode single_v3_resumable`, paid) is still to do.
 - **Prompt gaps:** update-before-handoff (IN03), complete blackout answer (IN07), time zones in the multi-agent planner.
 - **Deployment:** persistent CRM database, authentication, telephony and a hosted demo are out of scope for this course project.
 
@@ -270,5 +349,5 @@ Detailed per-milestone records: [WORKLOG.md](WORKLOG.md). AI tools assisted with
 | M3 Architecture | [report](milestones/M3_architecture/report.md) · [slides](milestones/M3_architecture/slides.pdf) | ✅ Submitted 5 Nov |
 | M4 Development | [report](milestones/M4_training/report.md) · [slides](milestones/M4_training/slides.pdf) | ✅ Submitted |
 | M5 Evaluation | [report](milestones/Milestone-5/Milestone-5.md) · [evidence](milestones/M5_evaluation) | ✅ Submitted 26 Nov; feedback follow-up 6 Dec |
-| M6 Deployment | [M6 checklist mapping](milestones/M6_deployment/README.md) · [final report](final/report.md) | In progress, due 10 Dec |
+| M6 Deployment | [M6 checklist mapping](milestones/M6_deployment/README.md) · [docs](docs/overview.md) · [consolidated report](final/m6_consolidated_report.md) · [final report](final/report.md) · [REPRODUCIBILITY](REPRODUCIBILITY.md) | In progress, due 10 Dec (v3.1 numbers, teammate verification, recordings, PDF pending) |
 | Logs | [WORKLOG](WORKLOG.md) · [experiment log](experiments/EXPERIMENT_LOG.md) · [cleanup log](docs/cleanup/README.md) | |

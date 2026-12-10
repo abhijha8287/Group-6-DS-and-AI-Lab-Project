@@ -1,0 +1,157 @@
+# User guide
+
+Simple, step-by-step instructions.
+
+- **Section 2** is the main app, the **Relay** voice workspace (Next.js). Talking to it needs an OpenAI key and costs money; editing agents does not.
+- **Sections 3–6** run offline, cost nothing and need no API key. This is the path for reviewers and for checking reproducibility.
+- **Section 7** is the paid realtime CRM agent that was evaluated.
+
+Screenshots: *pending* (a short demo video and screenshots of the staff page will be added). <!-- TODO screenshots / demo video link -->
+
+## 1. Get the code
+
+1. Install Python 3.9 or newer (check with `python3 --version`).
+2. Open a terminal and run:
+
+   ```bash
+   git clone https://github.com/abhijha8287/Group-6-DS-and-AI-Lab-Project.git
+   cd Group-6-DS-and-AI-Lab-Project
+   ```
+
+Nothing else needs installing for sections 3–6.
+
+## 2. The main app: Relay voice workspace
+
+Relay is a local web app for setting up a voice assistant for a business and talking to it through your microphone. It has three ready-made fictional businesses (solar, dental, furniture).
+
+**Without a key (configure only):**
+
+1. Install Node 24.
+2. Run:
+
+   ```bash
+   cd deployment/web
+   npm ci --ignore-scripts
+   cp .env.example .env.local      # keep RELAY_VOICE_ENABLED=false
+   npm run dev
+   ```
+
+3. Open **http://127.0.0.1:3000**. You can create and edit agents, add business knowledge, choose an engine (cascade or GPT Realtime) and a voice, and save. The call button stays disabled, and the setup dialog explains why.
+
+**With a key (real calls; OpenAI charges apply):**
+
+1. Prepare these once (see [`deployment/web/README.md`](../deployment/web/README.md)):
+   - the Python 3.12 voice environment (`.venv-voice`, `requirements-voice.txt`);
+   - the LiveKit server binary at `.tools/bin/livekit-server`;
+   - `OPENAI_API_KEY` in the root `.env`;
+   - `deployment/web/.env.local` with `RELAY_VOICE_ENABLED=true` and the local LiveKit values.
+2. From the repository root, run `bash scripts/start_relay_local.sh`. It starts LiveKit, the Python worker (`deployment/relay_agent.py`) and the web app, and writes logs to `.tools/relay/`.
+3. Open **http://127.0.0.1:3000**. Choose the solar, dental or furniture assistant and click **Save changes**.
+4. Choose an engine, accept the audio-processing consent, click **Start test call** and allow microphone access.
+5. Ask a short question. Use **End call** before switching business or engine. Each call stops after three minutes. That is a time limit, not a spending cap.
+6. Press Ctrl+C in the launch terminal to stop everything.
+
+`scripts/start_relay_local.sh` starts LiveKit, the Python worker and the Next.js app; the three business presets (Solar, Dental, Furniture) are in `deployment/web/lib/business-presets.ts`.
+
+What Relay can and cannot do: it answers from the business knowledge, using the read-only `lookup_knowledge` tool. It **cannot** book callbacks, change CRM records or hand off to staff, and it says so. The CRM tool-calling agent we evaluated is in section 7.
+
+Screenshots: *pending*. <!-- TODO Relay screenshots -->
+
+## 3. Check that everything works (one command)
+
+```bash
+bash scripts/reproduce.sh
+```
+
+This runs the tests, data checks, safety checks, the novelty-feature checks and the demo, one after another. It takes about one minute and ends with a table in which every line says `PASS`. The detailed logs are in `build/reproduce/`.
+
+## 4. Watch one phone conversation
+
+```bash
+python3 scripts/demo_offline.py              # a caller asks for a callback
+python3 scripts/demo_offline.py --list       # all 16 conversations you can try
+python3 scripts/demo_offline.py --task IN03  # a case that must go to a human
+```
+
+You will see:
+
+- the conversation;
+- every tool the agent called;
+- what changed in the customer database (CRM);
+- whether the result matches the expected one. The last line should say `CRM matches the expected end state exactly: True`.
+
+The "agent" here is a scripted replay of the correct answer (the *oracle*). It shows how the system works without paying for a model.
+
+## 5. Talk to the text agent through the local API
+
+1. Start the server: `python3 scripts/serve_text_api.py`.
+2. In a second terminal:
+
+   ```bash
+   curl -s -X POST 127.0.0.1:8080/sessions -d '{"scenario":"IN05"}'
+   # copy the session_id from the answer, then:
+   curl -s -X POST 127.0.0.1:8080/sessions/<session_id>/messages -d '{"text":"I am C01, anika@example.invalid. Can I get a callback at 17:30 on 3 Nov?"}'
+   curl -s -X POST 127.0.0.1:8080/sessions/<session_id>/messages -d '{"text":"Yes, I confirm."}'
+   curl -s 127.0.0.1:8080/sessions/<session_id>
+   ```
+
+3. Stop the server with Ctrl+C.
+
+All endpoints, with real responses, are in the [API reference](api_doc.md). To use a real model instead of the oracle, see [README §6](../README.md#6-run-it).
+
+## 6. Staff: handle a handoff (novelty feature)
+
+When the agent cannot decide something itself (for example, the electricity bill is in the caller's spouse's name), it creates a **handoff** for staff. Staff record a decision, and the next time the caller rings, the agent tells them the decision and continues from where they left off.
+
+**Command line:**
+
+```bash
+python3 scripts/staff_cases.py init            # creates data/cases/solar.sqlite from the synthetic seed
+python3 scripts/staff_cases.py list            # the queue of handoffs
+python3 scripts/staff_cases.py show H00        # what the caller confirmed, and what is only old CRM data
+python3 scripts/staff_cases.py resolve H00 --staff ST01 \
+    --text "The society confirmed terrace use; we can book a site survey." \
+    --document "Society NOC letter" --callback-recommended --expected-version 1
+```
+
+`resolve` works only once per handoff. With `--expected-version` it refuses if the case changed since you looked at it.
+
+**Browser page:** run `python3 scripts/serve_staff.py` and open **http://127.0.0.1:8790** (use exactly this address, not `localhost`). Click a handoff, fill in the form and press *Resolve*.
+
+To start again, delete `data/cases/solar.sqlite` and run `init` again. The file is git-ignored.
+
+**See the whole feature work offline:**
+
+```bash
+python3 scripts/run_resumable.py --mode offline --out build/resumable_demo
+```
+
+This runs all 12 multi-call scenarios, including R01 (spouse's bill → staff decision → caller resumes and books a callback), plus five "bad agent" checks that must be blocked.
+
+## 7. The evaluated realtime CRM agent (paid; needs an OpenAI key)
+
+1. Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Set a spending limit in the OpenAI console too.
+2. Create the voice environment (Python 3.12):
+
+   ```bash
+   python3.12 -m venv .venv-voice
+   .venv-voice/bin/python -m pip install -r requirements-voice.txt
+   ```
+
+3. Do a dry run first (no calls, no cost):
+
+   ```bash
+   .venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope writes --prompt-version v3_1 --dry-run
+   ```
+
+4. Do a real run only with an approved cap, for example `--approval "Name, date: reason" --group-cap 1.00`. Each simulated call takes one to five minutes and costs about $0.07 (mini) to $0.15 (full model) on average in the M5 runs.
+
+This runner uses simulated callers, so the runs are repeatable. To talk to an agent yourself, use Relay (section 2).
+
+## 8. If something goes wrong
+
+See [README §11 Troubleshooting](../README.md#11-troubleshooting). The most common problems:
+
+- **Port in use:** add `--port 8081`.
+- **`audioop` missing:** use Python 3.12.
+- **`BudgetError`:** paid calls need an approved batch.
