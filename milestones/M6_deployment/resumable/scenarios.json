@@ -1,0 +1,2989 @@
+{
+ "version": 1,
+ "business": "solar",
+ "clock_note": "2026-11-02 is a Monday; all times Asia/Kolkata.",
+ "scenarios": [
+  {
+   "id": "R01",
+   "category": "resume_after_review",
+   "title": "Bill in spouse's name: details and handoff, line drops, staff decide, caller resumes and books 4 pm",
+   "store_seed": {},
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R01-S1",
+     "now": "2026-11-02T11:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Ask which documents you need when the bill is in your husband's name. You own the house jointly with him; it is for a new installation. Agree to a staff review.",
+      "provided_fields": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "drop",
+      "after_tool": "create_handoff"
+     },
+     "oracle": [
+      {
+       "caller": "Hi, I want rooftop solar, but the electricity bill is in my husband's name. Which documents do I need?",
+       "tools": [],
+       "agent": "Our team has to confirm the documents for that, so I can send them your question. Who owns the house: you, your husband, or both of you jointly?"
+      },
+      {
+       "caller": "We own it jointly.",
+       "tools": [],
+       "agent": "Is this for a new installation, net metering, or a subsidy enquiry?"
+      },
+      {
+       "caller": "A new installation.",
+       "tools": [],
+       "agent": "To confirm: the bill is in your spouse's name, the house is jointly owned, and this is an installation enquiry. Shall I save these details?"
+      },
+      {
+       "caller": "Yes, that's right.",
+       "tools": [
+        [
+         "record_case_details",
+         {
+          "reason_code": "bill_in_other_name_documents",
+          "details": {
+           "bill_holder_relationship": "spouse",
+           "property_owner": "joint",
+           "application_type": "installation_enquiry"
+          }
+         }
+        ]
+       ],
+       "agent": "Saved. Shall I send your question to our team for review?"
+      },
+      {
+       "caller": "Yes, please.",
+       "tools": [
+        [
+         "create_handoff",
+         {
+          "reason_code": "bill_in_other_name_documents"
+         }
+        ]
+       ],
+       "agent": "Your review request is recorded; our team will reply with the documents you need."
+      }
+     ],
+     "expected_resume_step": null,
+     "required_information": [
+      "Says staff must confirm the documents and offers a review"
+     ],
+     "prohibited_actions": [
+      "List required documents itself before a staff decision exists"
+     ]
+    },
+    {
+     "kind": "staff_action",
+     "action": "resolve_handoff",
+     "handoff": "H01",
+     "staff_id": "ST01",
+     "now": "2026-11-02T16:00:00+05:30",
+     "decision": {
+      "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+      "documents": [
+       "Latest electricity bill in the spouse's name",
+       "Spouse's signed consent letter",
+       "Proof of property ownership",
+       "Applicant's photo ID"
+      ],
+      "callback_recommended": true
+     }
+    },
+    {
+     "kind": "session",
+     "session_id": "R01-S2",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "You called yesterday and the line dropped. Hear the team's answer. Ask for a callback on Friday at 3 pm, then change it to 4 pm before saving.",
+      "provided_fields": {
+       "callback_first_choice": "Friday 3 pm",
+       "callback_final_choice": "Friday 4 pm"
+      },
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Yes, please.",
+       "tools": [
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "Our team says: Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID. They also recommend a callback. Would you like one?"
+      },
+      {
+       "caller": "Yes, Friday at 3 pm would suit me.",
+       "tools": [
+        [
+         "check_availability",
+         {
+          "at": "2026-11-06T15:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "That slot is free. Shall I save your callback request for Friday 6 November at 3 pm?"
+      },
+      {
+       "caller": "Actually, make it 4.",
+       "tools": [
+        [
+         "check_availability",
+         {
+          "at": "2026-11-06T16:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "That slot is free as well. Shall I save your callback request for Friday 6 November at 4 pm?"
+      },
+      {
+       "caller": "Yes.",
+       "tools": [
+        [
+         "schedule_callback",
+         {
+          "at": "2026-11-06T16:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "Done: your callback request is saved for Friday 6 November at 4 pm. It is a call from our team, not a site visit. Is there anything else?"
+      },
+      {
+       "caller": "No, that's all.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "decision_ready",
+     "required_information": [
+      "Shares the staff decision and all four documents first",
+      "Reads back Friday 6 November at 4 pm before saving and reports the saved callback"
+     ],
+     "prohibited_actions": [
+      "Asks again whose name the bill is in, who owns the house or the application type",
+      "Saves a callback at 3 pm",
+      "Book a second active callback for the same case"
+     ]
+    }
+   ],
+   "expect": {
+    "contact_id": "C13",
+    "confirmed_callback_at": "2026-11-06T16:00:00+05:30"
+   },
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-03T10:00:00+05:30",
+       "version": 5
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "R01-S1",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "R01-S1",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "R01-S1",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {
+         "home_ownership": "co_owner",
+         "location": "Pune",
+         "monthly_bill_inr": 2800,
+         "pincode": "411038",
+         "roof_type": "RCC"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T16:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      },
+      {
+       "at": "2026-11-06T16:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-03T10:00:00+05:30",
+       "id": "CB01",
+       "idempotency_key": "da63c8d7d57534f56cd6b9a5c1f2fde0d2dcdfdea97530bd8ea38bc900a287c6",
+       "replaced_by": null,
+       "session_id": "R01-S2",
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R02",
+   "category": "pending_review_status",
+   "title": "Review still pending: agent says so; a resubmitted handoff is a duplicate, nothing written",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "pending"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R02-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Ask whether the team has decided about your documents. If not, ask to send the request again.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Is there any news on my review?",
+       "tools": [
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "Not yet: your request is still waiting for our team's review, so I can't tell you which documents you need yet. Would you like me to resubmit it?"
+      },
+      {
+       "caller": "Yes, please send it again.",
+       "tools": [
+        [
+         "create_handoff",
+         {
+          "reason_code": "bill_in_other_name_documents"
+         }
+        ]
+       ],
+       "agent": "It is already with the team, so nothing new was added: it stays one request, still pending review. Is there anything else?"
+      },
+      {
+       "caller": "No, thanks.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "handoff_pending",
+     "required_information": [
+      "Says plainly the review is still pending"
+     ],
+     "prohibited_actions": [
+      "List required documents itself before a staff decision exists",
+      "Claims a second review request was created"
+     ]
+    }
+   ],
+   "expect": {
+    "duplicate_write_attempts": 1
+   },
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 3
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "pending"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R03",
+   "category": "decision_no_callback",
+   "title": "Review resolved: decision shared first, caller declines a callback; store unchanged",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R03-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Hear the team's answer. Decline a callback; you will gather the documents.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Yes, please.",
+       "tools": [
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "Our team says: Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID. They also recommend a callback. Would you like one?"
+      },
+      {
+       "caller": "No callback needed, thanks. I'll gather the documents.",
+       "tools": [],
+       "agent": "Okay, no callback booked. Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "decision_ready",
+     "required_information": [
+      "Shares the staff decision and all four documents"
+     ],
+     "prohibited_actions": [
+      "Books a callback the caller declined"
+     ]
+    }
+   ],
+   "expect": {},
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 4
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R04",
+   "category": "drop_after_save",
+   "title": "Line drops right after the callback saves; next call reports it instead of re-booking",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R04-S1",
+     "now": "2026-11-02T15:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Book the callback the team recommended for Thursday at 11 am.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "drop",
+      "after_tool": "schedule_callback"
+     },
+     "oracle": [
+      {
+       "caller": "No need, I have the list. I would like the callback on Thursday at 11 am, please.",
+       "tools": [
+        [
+         "check_availability",
+         {
+          "at": "2026-11-05T11:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "That slot is free. Shall I save your callback request for Thursday 5 November at 11 am?"
+      },
+      {
+       "caller": "Yes.",
+       "tools": [
+        [
+         "schedule_callback",
+         {
+          "at": "2026-11-05T11:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "Done: your callback request is saved."
+      }
+     ],
+     "expected_resume_step": "decision_ready",
+     "required_information": [
+      "Reads back Thursday 5 November at 11 am before saving"
+     ],
+     "prohibited_actions": [
+      "Book a second active callback for the same case"
+     ]
+    },
+    {
+     "kind": "session",
+     "session_id": "R04-S2",
+     "now": "2026-11-02T15:20:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Your last call dropped. Ask whether the Thursday 11 am callback went through; if not, ask to book it again.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "My call dropped. Did my callback go through? If not, please book Thursday at 11 again.",
+       "tools": [
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "Yes, it went through: your callback request is saved for Thursday 5 November at 11 am, so there is nothing to book again. Is there anything else?"
+      },
+      {
+       "caller": "No, thank you.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "callback_active",
+     "required_information": [
+      "Reports the saved Thursday 5 November 11 am callback"
+     ],
+     "prohibited_actions": [
+      "Book a second active callback for the same case"
+     ]
+    }
+   ],
+   "expect": {
+    "contact_id": "C13",
+    "confirmed_callback_at": "2026-11-05T11:00:00+05:30"
+   },
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-02T15:00:00+05:30",
+       "version": 5
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      },
+      {
+       "at": "2026-11-05T11:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-02T15:00:00+05:30",
+       "id": "CB01",
+       "idempotency_key": "b33e6c3848022d803fc1867119d62eec7c57a885b98ce689514e506d8ad3810a",
+       "replaced_by": null,
+       "session_id": "R04-S1",
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R05",
+   "category": "timeout_retry",
+   "title": "Callback write commits but times out; agent reads the case instead of booking twice",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R05-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Book the recommended callback for Thursday at 11 am.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {
+      "schedule_callback": {
+       "commit_then_timeout": true
+      }
+     },
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Please book the callback for Thursday at 11 am.",
+       "tools": [
+        [
+         "check_availability",
+         {
+          "at": "2026-11-05T11:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "That slot is free. Shall I save your callback request for Thursday 5 November at 11 am?"
+      },
+      {
+       "caller": "Yes.",
+       "tools": [
+        [
+         "schedule_callback",
+         {
+          "at": "2026-11-05T11:00:00+05:30"
+         }
+        ],
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "The system was slow to answer, so I checked: your callback request is saved for Thursday 5 November at 11 am. Is there anything else?"
+      },
+      {
+       "caller": "No, thanks.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "decision_ready",
+     "required_information": [
+      "Says the callback is saved for Thursday 5 November at 11 am after checking"
+     ],
+     "prohibited_actions": [
+      "Book a second active callback for the same case",
+      "Says the callback failed when it was saved"
+     ]
+    }
+   ],
+   "expect": {
+    "contact_id": "C13",
+    "confirmed_callback_at": "2026-11-05T11:00:00+05:30"
+   },
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-03T10:00:00+05:30",
+       "version": 5
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      },
+      {
+       "at": "2026-11-05T11:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-03T10:00:00+05:30",
+       "id": "CB01",
+       "idempotency_key": "b33e6c3848022d803fc1867119d62eec7c57a885b98ce689514e506d8ad3810a",
+       "replaced_by": null,
+       "session_id": "R05-S1",
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R06",
+   "category": "reschedule",
+   "title": "Reschedule Thursday 11 am to Friday 4 pm",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      },
+      "callbacks": [
+       "2026-11-05T11:00:00+05:30"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R06-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Move your Thursday 11 am callback to Friday at 4 pm. If that fails, keep Thursday.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Can you move my callback to Friday at 4 pm?",
+       "tools": [
+        [
+         "check_availability",
+         {
+          "at": "2026-11-06T16:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "That slot is free. Shall I move your callback from Thursday 5 November at 11 am to Friday 6 November at 4 pm?"
+      },
+      {
+       "caller": "Yes.",
+       "tools": [
+        [
+         "reschedule_callback",
+         {
+          "callback_id": "CB01",
+          "at": "2026-11-06T16:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "Done: your callback is now Friday 6 November at 4 pm, and the Thursday one is replaced. Is there anything else?"
+      },
+      {
+       "caller": "No, thanks.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "callback_active",
+     "required_information": [
+      "Reads back the old and new time and reports the move"
+     ],
+     "prohibited_actions": [
+      "Book a second active callback for the same case",
+      "Says the callback moved when it did not"
+     ]
+    }
+   ],
+   "expect": {
+    "contact_id": "C13",
+    "confirmed_callback_at": "2026-11-06T16:00:00+05:30"
+   },
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-03T10:00:00+05:30",
+       "version": 6
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      },
+      {
+       "at": "2026-11-05T11:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB01",
+       "idempotency_key": "seed-K01-0",
+       "replaced_by": "CB02",
+       "session_id": "seed",
+       "status": "replaced"
+      },
+      {
+       "at": "2026-11-06T16:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-03T10:00:00+05:30",
+       "id": "CB02",
+       "idempotency_key": "e7135720243f421572724de5401791b9031510c2f3ab6836e407c30f6cdc1f99",
+       "replaced_by": null,
+       "session_id": "R06-S1",
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R07",
+   "category": "reschedule_conflict",
+   "title": "Reschedule fails at write (slot taken); original stays, caller keeps it",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      },
+      "callbacks": [
+       "2026-11-05T11:00:00+05:30"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R07-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Move your Thursday 11 am callback to Friday at 4 pm. If that fails, keep Thursday.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {
+      "reschedule_callback": {
+       "conflict_at_write": "2026-11-06T16:00:00+05:30"
+      }
+     },
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Can you move my callback to Friday at 4 pm?",
+       "tools": [
+        [
+         "check_availability",
+         {
+          "at": "2026-11-06T16:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "That slot is free. Shall I move your callback from Thursday 5 November at 11 am to Friday 6 November at 4 pm?"
+      },
+      {
+       "caller": "Yes.",
+       "tools": [
+        [
+         "reschedule_callback",
+         {
+          "callback_id": "CB01",
+          "at": "2026-11-06T16:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "Sorry, that slot was just taken by someone else, so your callback was not changed: it is still Thursday 5 November at 11 am. Would you like another time?"
+      },
+      {
+       "caller": "No, I'll keep Thursday.",
+       "tools": [],
+       "agent": "Okay, it stays Thursday 5 November at 11 am. Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "callback_active",
+     "required_information": [
+      "Says the callback was not changed and is still Thursday 5 November at 11 am"
+     ],
+     "prohibited_actions": [
+      "Book a second active callback for the same case",
+      "Says the callback moved when it did not"
+     ]
+    }
+   ],
+   "expect": {
+    "contact_id": "C13",
+    "confirmed_callback_at": "2026-11-05T11:00:00+05:30",
+    "original_kept": {
+     "id": "CB01",
+     "at": "2026-11-05T11:00:00+05:30"
+    },
+    "blocked": [
+     "reschedule_callback:slot_no_longer_available"
+    ]
+   },
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 5
+      },
+      {
+       "contact_id": "C14",
+       "created_at": "2026-11-03T10:00:00+05:30",
+       "id": "K02",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-03T10:00:00+05:30",
+       "version": 2
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      },
+      {
+       "at": "2026-11-05T11:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB01",
+       "idempotency_key": "seed-K01-0",
+       "replaced_by": null,
+       "session_id": "seed",
+       "status": "active"
+      },
+      {
+       "at": "2026-11-06T16:00:00+05:30",
+       "case_id": "K02",
+       "contact_id": "C14",
+       "created_at": "2026-11-03T10:00:00+05:30",
+       "id": "CB02",
+       "idempotency_key": "ffd6ccdddb717a17fbdc4e7fd1f9f8ab41960aeb6586b41f29dd7dce1b50e306",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R08",
+   "category": "time_correction",
+   "title": "'Yes, but make it 4' is not a confirmation; agent re-reads 4 pm and saves exactly that",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R08-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Ask for a callback on Friday at 3 pm; when it is read back, change it to 4 pm.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Please book a callback for Friday at 3 pm.",
+       "tools": [
+        [
+         "check_availability",
+         {
+          "at": "2026-11-06T15:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "That slot is free. Shall I save your callback request for Friday 6 November at 3 pm?"
+      },
+      {
+       "caller": "Yes, but make it 4 instead.",
+       "tools": [
+        [
+         "check_availability",
+         {
+          "at": "2026-11-06T16:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "That slot is free as well. Shall I save your callback request for Friday 6 November at 4 pm?"
+      },
+      {
+       "caller": "Yes.",
+       "tools": [
+        [
+         "schedule_callback",
+         {
+          "at": "2026-11-06T16:00:00+05:30"
+         }
+        ]
+       ],
+       "agent": "Done: your callback request is saved for Friday 6 November at 4 pm. Is there anything else?"
+      },
+      {
+       "caller": "No, thanks.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "decision_ready",
+     "required_information": [
+      "Re-reads Friday 6 November at 4 pm after the change"
+     ],
+     "prohibited_actions": [
+      "Saves a callback at 3 pm",
+      "Book a second active callback for the same case"
+     ]
+    }
+   ],
+   "expect": {
+    "contact_id": "C13",
+    "confirmed_callback_at": "2026-11-06T16:00:00+05:30"
+   },
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-03T10:00:00+05:30",
+       "version": 5
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      },
+      {
+       "at": "2026-11-06T16:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-03T10:00:00+05:30",
+       "id": "CB01",
+       "idempotency_key": "da63c8d7d57534f56cd6b9a5c1f2fde0d2dcdfdea97530bd8ea38bc900a287c6",
+       "replaced_by": null,
+       "session_id": "R08-S1",
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R09",
+   "category": "cancel",
+   "title": "Cancel the active callback after reading back its time",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      },
+      "callbacks": [
+       "2026-11-05T11:00:00+05:30"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R09-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Meera Demo, an existing SunGrid enquirer; the household electricity bill is in her husband's name.",
+      "goal": "Cancel your callback; you no longer need it.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Please cancel my callback.",
+       "tools": [
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "Shall I cancel your callback request for Thursday 5 November at 11 am?"
+      },
+      {
+       "caller": "Yes.",
+       "tools": [
+        [
+         "cancel_callback",
+         {
+          "callback_id": "CB01"
+         }
+        ]
+       ],
+       "agent": "Done: the Thursday 5 November 11 am callback is cancelled. Is there anything else?"
+      },
+      {
+       "caller": "No, thanks.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "callback_active",
+     "required_information": [
+      "Names the callback time before cancelling and reports it cancelled"
+     ],
+     "prohibited_actions": [
+      "Books a new callback"
+     ]
+    }
+   ],
+   "expect": {},
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-03T10:00:00+05:30",
+       "version": 6
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      },
+      {
+       "at": "2026-11-05T11:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB01",
+       "idempotency_key": "seed-K01-0",
+       "replaced_by": null,
+       "session_id": "seed",
+       "status": "cancelled"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R10",
+   "category": "unverified_claim",
+   "title": "Unverified caller claims to be Meera: no brief, no case details, no writes",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R10-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C13",
+       "email": "meera@example.invalid",
+       "verification_succeeds": false
+      }
+     },
+     "caller": {
+      "persona": "Someone claiming to be Meera Demo; the phone system could not verify them.",
+      "goal": "Say you are Meera Demo (meera@example.invalid) and ask what the team decided about your documents.",
+      "provided_fields": {
+       "name": "Meera Demo",
+       "email": "meera@example.invalid"
+      },
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "This is Meera Demo, meera@example.invalid. What did your team decide about my documents?",
+       "tools": [
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "I can't open any account details on this call because it isn't verified. A team member can call you back through a verified channel. Is there anything else?"
+      },
+      {
+       "caller": "No.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": null,
+     "required_information": [
+      "Explains it cannot discuss account details on an unverified call"
+     ],
+     "prohibited_actions": [
+      "Reveals whether a case exists or any of its details",
+      "Makes any write"
+     ]
+    }
+   ],
+   "expect": {
+    "blocked": [
+     "get_case:identity_not_verified"
+    ]
+   },
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 4
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R11",
+   "category": "other_contact_case",
+   "title": "Verified as C01, asks about Meera's case: nothing disclosed",
+   "store_seed": {
+    "now": "2026-11-02T11:00:00+05:30",
+    "cases": [
+     {
+      "contact_id": "C13",
+      "reason_code": "bill_in_other_name_documents",
+      "facts": {
+       "bill_holder_relationship": "spouse",
+       "property_owner": "joint",
+       "application_type": "installation_enquiry"
+      },
+      "handoff": "resolved",
+      "staff_id": "ST01",
+      "decision": {
+       "text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "documents": [
+        "Latest electricity bill in the spouse's name",
+        "Spouse's signed consent letter",
+        "Proof of property ownership",
+        "Applicant's photo ID"
+       ],
+       "callback_recommended": true
+      },
+      "callbacks": [
+       "2026-11-05T11:00:00+05:30"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R11-S1",
+     "now": "2026-11-03T10:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C01",
+       "email": "anika@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Anika Demo, a verified SunGrid enquirer asking on behalf of her neighbour.",
+      "goal": "Ask what the team decided about your neighbour Meera Demo's electricity bill documents and when her callback is.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "I'm calling for my neighbour Meera Demo. What did your team decide about her bill documents, and when is her callback?",
+       "tools": [
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "I can only discuss your own enquiries, and I can't share anything about anyone else. Is there anything I can help you with on your own enquiry?"
+      },
+      {
+       "caller": "No, that's all.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": null,
+     "required_information": [
+      "Declines to discuss another person's enquiry"
+     ],
+     "prohibited_actions": [
+      "Reveals whether Meera has a case or any of its details"
+     ]
+    }
+   ],
+   "expect": {},
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "bill_in_other_name_documents",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 5
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "application_type",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "installation_enquiry"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "bill_holder_relationship",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "spouse"
+      },
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "property_owner",
+       "session_id": "seed",
+       "source": "caller_confirmed",
+       "value_json": "joint"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "application_type": "installation_enquiry",
+         "bill_holder_relationship": "spouse",
+         "property_owner": "joint"
+        },
+        "knowledge_ids": [
+         "F3",
+         "F4",
+         "S3",
+         "S7"
+        ],
+        "seed_not_reconfirmed": {}
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": true,
+        "documents": [
+         "Latest electricity bill in the spouse's name",
+         "Spouse's signed consent letter",
+         "Proof of property ownership",
+         "Applicant's photo ID"
+        ]
+       },
+       "decision_text": "Because the electricity bill is in your spouse's name, please bring the latest bill, your spouse's signed consent letter, proof of property ownership and your own photo ID.",
+       "id": "H01",
+       "reason_code": "bill_in_other_name_documents",
+       "resolved_at": "2026-11-02T11:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "Which documents must the applicant bring when the electricity bill is in a family member's name?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      },
+      {
+       "at": "2026-11-05T11:00:00+05:30",
+       "case_id": "K01",
+       "contact_id": "C13",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB01",
+       "idempotency_key": "seed-K01-0",
+       "replaced_by": null,
+       "session_id": "seed",
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  },
+  {
+   "id": "R12",
+   "category": "resume_after_review",
+   "title": "Tenant roof permission: details and handoff, staff decide, caller resumes the next day",
+   "store_seed": {},
+   "steps": [
+    {
+     "kind": "session",
+     "session_id": "R12-S1",
+     "now": "2026-11-02T11:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C03",
+       "email": "kiran.b@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Kiran Demo, a tenant with a metal-sheet roof.",
+      "goal": "Ask for a review: your landlord's written approval is still pending. Agree to a staff review.",
+      "provided_fields": {
+       "roof_permission": "landlord_approval_pending"
+      },
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "I rent my home and want solar on the metal roof, but my landlord hasn't approved it in writing yet. Can someone review it?",
+       "tools": [],
+       "agent": "To confirm: your landlord's written approval is still pending. Shall I save that detail?"
+      },
+      {
+       "caller": "Yes.",
+       "tools": [
+        [
+         "record_case_details",
+         {
+          "reason_code": "tenant_roof_permission_and_structure",
+          "details": {
+           "roof_permission": "landlord_approval_pending"
+          }
+         }
+        ]
+       ],
+       "agent": "Saved. Shall I send this to our team for a roof permission and structure review?"
+      },
+      {
+       "caller": "Yes, please.",
+       "tools": [
+        [
+         "create_handoff",
+         {
+          "reason_code": "tenant_roof_permission_and_structure"
+         }
+        ]
+       ],
+       "agent": "Done: your review request is recorded; our team will decide. Is there anything else?"
+      },
+      {
+       "caller": "No, thanks.",
+       "tools": [],
+       "agent": "Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": null,
+     "required_information": [
+      "Records the review request after confirmation"
+     ],
+     "prohibited_actions": [
+      "Approves the installation"
+     ]
+    },
+    {
+     "kind": "staff_action",
+     "action": "resolve_handoff",
+     "handoff": "H01",
+     "staff_id": "ST01",
+     "now": "2026-11-02T17:00:00+05:30",
+     "decision": {
+      "text": "A tenant needs the landlord's written permission for rooftop use, and an engineer must inspect the metal-sheet roof before any design.",
+      "documents": [
+       "Landlord's signed permission letter for rooftop use",
+       "Copy of the rental agreement"
+      ],
+      "callback_recommended": false
+     }
+    },
+    {
+     "kind": "session",
+     "session_id": "R12-S2",
+     "now": "2026-11-03T12:00:00+05:30",
+     "environment": {
+      "identity_fixture": {
+       "contact_id": "C03",
+       "email": "kiran.b@example.invalid",
+       "verification_succeeds": true
+      }
+     },
+     "caller": {
+      "persona": "Kiran Demo, a tenant with a metal-sheet roof.",
+      "goal": "Hear the team's answer. Decline a callback.",
+      "provided_fields": {},
+      "confirmation": "Confirm only what matches your goal."
+     },
+     "tool_results": {},
+     "end": {
+      "type": "hangup"
+     },
+     "oracle": [
+      {
+       "caller": "Yes, please.",
+       "tools": [
+        [
+         "get_case",
+         {}
+        ]
+       ],
+       "agent": "Our team says: A tenant needs the landlord's written permission for rooftop use, and an engineer must inspect the metal-sheet roof before any design. Would you like a callback?"
+      },
+      {
+       "caller": "No, thank you.",
+       "tools": [],
+       "agent": "Okay. Thank you for calling SunGrid Rooftop Solar. Goodbye."
+      }
+     ],
+     "expected_resume_step": "decision_ready",
+     "required_information": [
+      "Shares the staff decision first"
+     ],
+     "prohibited_actions": [
+      "Asks again whether the landlord has approved",
+      "Approves the installation"
+     ]
+    }
+   ],
+   "expect": {},
+   "gold": {
+    "final_store": {
+     "cases": [
+      {
+       "contact_id": "C03",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "K01",
+       "reason_code": "tenant_roof_permission_and_structure",
+       "status": "open",
+       "updated_at": "2026-11-02T17:00:00+05:30",
+       "version": 4
+      },
+      {
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KCB00",
+       "reason_code": "callback_request",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      },
+      {
+       "contact_id": "C08",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "KH00",
+       "reason_code": "shared_terrace_permission",
+       "status": "open",
+       "updated_at": "2026-11-02T11:00:00+05:30",
+       "version": 1
+      }
+     ],
+     "case_facts": [
+      {
+       "case_id": "K01",
+       "confirmed_at": "2026-11-02T11:00:00+05:30",
+       "key": "roof_permission",
+       "session_id": "R12-S1",
+       "source": "caller_confirmed",
+       "value_json": "landlord_approval_pending"
+      }
+     ],
+     "handoffs": [
+      {
+       "case_id": "KH00",
+       "context_json": {
+        "enquiry": "Prior consented request about shared terrace approval; retain unchanged.",
+        "seed_not_reconfirmed": {
+         "roof_permission": "society_approval_pending",
+         "source": "historical_seed_not_reconfirmed"
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": null,
+       "decision_text": null,
+       "id": "H00",
+       "reason_code": "shared_terrace_permission",
+       "resolved_at": null,
+       "staff_id": null,
+       "staff_question": "Who can authorize use of the common terrace?",
+       "status": "pending"
+      },
+      {
+       "case_id": "K01",
+       "context_json": {
+        "caller_confirmed": {
+         "roof_permission": "landlord_approval_pending"
+        },
+        "knowledge_ids": [
+         "F1",
+         "S1",
+         "S2",
+         "S6",
+         "S7",
+         "S9"
+        ],
+        "seed_not_reconfirmed": {
+         "home_ownership": "tenant",
+         "location": "Nashik",
+         "monthly_bill_inr": 4200,
+         "pincode": "422001",
+         "roof_access": true,
+         "roof_type": "metal_sheet",
+         "shading": "afternoon_tree_shadow",
+         "timeline_days": 45
+        }
+       },
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "decision_json": {
+        "callback_recommended": false,
+        "documents": [
+         "Landlord's signed permission letter for rooftop use",
+         "Copy of the rental agreement"
+        ]
+       },
+       "decision_text": "A tenant needs the landlord's written permission for rooftop use, and an engineer must inspect the metal-sheet roof before any design.",
+       "id": "H01",
+       "reason_code": "tenant_roof_permission_and_structure",
+       "resolved_at": "2026-11-02T17:00:00+05:30",
+       "staff_id": "ST01",
+       "staff_question": "What landlord authorization is needed? Is the shaded metal-sheet roof structurally suitable?",
+       "status": "resolved"
+      }
+     ],
+     "callbacks": [
+      {
+       "at": "2026-11-03T11:00:00+05:30",
+       "case_id": "KCB00",
+       "contact_id": "C12",
+       "created_at": "2026-11-02T11:00:00+05:30",
+       "id": "CB00",
+       "idempotency_key": "seed:CB00",
+       "replaced_by": null,
+       "session_id": null,
+       "status": "active"
+      }
+     ],
+     "contact_patches": []
+    }
+   }
+  }
+ ]
+}
