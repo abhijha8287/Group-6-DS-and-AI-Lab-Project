@@ -211,16 +211,21 @@ class ProvenanceGuard:
         return None
 
 
-SPOKEN_SEPARATORS = re.compile(r"\b(dot|at|underscore|dash|hyphen|period)\b")
+SPOKEN_SYMBOLS = ((r"\bdot\b|\bperiod\b", "."), (r"\bat\b", "@"), (r"\bunderscore\b", "_"))
 
 
 def spelled_match(email: str, texts: list[str]) -> bool:
-    """True if the email's letters and digits appear, in order and adjacent, in one spoken text once
-    separator words and punctuation are removed. Used only when ProvenanceGuard(spelled_emails=True)."""
-    skeleton = re.sub(r"[^a-z0-9]", "", email)
-    if len(skeleton) < 6:
-        return False
-    return any(skeleton in re.sub(r"[^a-z0-9]", "", SPOKEN_SEPARATORS.sub(" ", text)) for text in texts)
+    """True if a caller message, read as a spelled-out email ("k-i-r-a-n dot b at e-x-a-m-p-l-e dot
+    i-n-v-a-l-i-d"), contains exactly this email: spoken dot/at/underscore become symbols and spaces,
+    hyphens and commas between letters are dropped. A missing or extra dot still fails. Used only when
+    ProvenanceGuard(spelled_emails=True)."""
+    for text in texts:
+        spoken = text.lower()
+        for pattern, symbol in SPOKEN_SYMBOLS:
+            spoken = re.sub(pattern, symbol, spoken)
+        if email in re.sub(r"[\s,\-]+", "", spoken):
+            return True
+    return False
 
 
 CONTACT_ID_FORM = re.compile(r"C[0-9O]+")

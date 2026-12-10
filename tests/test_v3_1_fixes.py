@@ -27,6 +27,8 @@ class SpelledEmailTest(unittest.TestCase):
         guard.observe_caller(SPELLED)
         self.assertEqual(guard.unknown_field({"email": "karan.b@example.invalid"}), "email")
         self.assertEqual(guard.unknown_field({"email": "pia@example.invalid"}), "email")
+        # a dropped dot is a different address (seen in the 10 Dec run: kiranb@ for kiran.b@)
+        self.assertEqual(guard.unknown_field({"email": "kiranb@example.invalid"}), "email")
 
     def test_contact_ids_unaffected(self):
         guard = ProvenanceGuard(spelled_emails=True)
