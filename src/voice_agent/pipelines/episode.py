@@ -16,9 +16,9 @@ from voice_agent.data.preprocess import check_views, chunk_knowledge, task_views
 from voice_agent.evaluation.evaluator import classify_issues, score, transcript_text
 from voice_agent.evaluation.simulator import STOP, LLMCaller, ScriptedCaller
 from voice_agent.businesses import profile
-from voice_agent.inference.agent import OracleAgent, SingleAgent
+from voice_agent.inference.agent import OracleAgent, SingleAgent, identity_mode_for
 from voice_agent.inference.multi_agent import MultiAgent
-from voice_agent.inference.crm import CRMSandbox
+from voice_agent.inference.crm import CRMSandbox, check_identity_mode
 from voice_agent.inference.retrieval import BM25Index
 from voice_agent.models.budget import BudgetError, CostLedger
 from voice_agent.models.llm import LLMError
@@ -27,7 +27,21 @@ from voice_agent.utils.common import RUNS_DIR, write_json
 MAX_CALLER_TURNS = 12
 # LLM-driven modes. "llm" is the archived M3 single agent, unchanged; "single_v2" is the
 # Step 9 corrected single agent (B0 candidate); "multi" is the Step 10 multi-agent (M1).
-LLM_MODES = ("llm", "single_v2", "multi")
+# "single_v3"/"multi_v3" are the same designs with harness-managed identity (prompt version v3).
+# "single_v3_1" is the single agent with prompt version v3_1 (v3.1; harness identity, v3 tools).
+LLM_MODES = ("llm", "single_v2", "multi", "single_v3", "multi_v3", "single_v3_1")
+MODE_PROMPT_VERSIONS = {"llm": "m3", "single_v2": "v2", "multi": "v2", "single_v3": "v3", "multi_v3": "v3",
+                        "single_v3_1": "v3_1"}
+
+
+def resolve_identity(mode: str, identity_mode: str | None = None) -> tuple[str | None, str]:
+    """(prompt_version, identity_mode) for a run mode. LLM modes take the identity mode of their
+    prompt version (v3 = harness, m3/v2 = agent; a mismatching override is rejected). Oracle and
+    control modes have no prompt; they default to the archived agent mode unless one is given."""
+    version = MODE_PROMPT_VERSIONS.get(mode)
+    if version is not None:
+        return version, identity_mode_for(version, identity_mode)
+    return None, check_identity_mode(identity_mode or "agent")
 # The call ends when the agent signs off without asking anything further.
 SIGN_OFF = re.compile(r"\b(goodbye|bye|have a (great|good|nice) day)\b", re.I)
 
@@ -37,11 +51,18 @@ def agent_ended_call(text: str) -> bool:
 
 
 def run_episode(task: dict, pack: BusinessPack, mode: str, clients: dict, chunks: list[dict],
-                index: BM25Index, *, checkpoint=None, stop_on_protocol_issue=False, top_k: int = 3) -> dict:
+                index: BM25Index, *, checkpoint=None, stop_on_protocol_issue=False, top_k: int = 3,
+                identity_mode: str | None = None) -> dict:
     views = task_views(task)
     check_views(views)
     biz = profile(pack.key)  # None = Solar defaults
-    sandbox = (biz["sandbox"] if biz else CRMSandbox)(pack.seed, views["harness"], index)
+    prompt_version, identity_mode = resolve_identity(mode, identity_mode)
+    # Harness mode: the sandbox verifies the caller from the trusted fixture before the first turn.
+    # The verification control withholds that grant, so the session stays unverified.
+    sandbox = (biz["sandbox"] if biz else CRMSandbox)(pack.seed, views["harness"], index,
+                                                      identity_mode=identity_mode,
+                                                      grant_identity=mode != "control_skip_verification")
+    session_verified = sandbox.session_contact_id is not None if identity_mode == "harness" else None
     sandbox.checkpoint = checkpoint
     if top_k not in (3, 5):
         raise ValueError("Only the registered BM25 top-k values 3 and 5 are allowed")
@@ -55,24 +76,30 @@ def run_episode(task: dict, pack: BusinessPack, mode: str, clients: dict, chunks
     started = time.perf_counter()
     try:
         if mode in LLM_MODES:
-            if mode == "multi" and biz:
+            if mode in ("multi", "multi_v3") and biz:
                 raise ValueError("The multi-agent architecture is Solar-only")
-            if mode == "multi":
-                agent = MultiAgent(clients["agent"], pack.name, rules, pack.seed["snapshot_at"])
+            if mode in ("multi", "multi_v3"):
+                agent = MultiAgent(clients["agent"], pack.name, rules, pack.seed["snapshot_at"],
+                                   prompt_version, session_verified=session_verified)
             else:
-                if biz and mode != "single_v2":
-                    raise ValueError("Only single_v2 is wired for non-Solar businesses")
-                extra = ({"tools": biz["tools"], "write_tools": biz["write_tools"], "prompt_fn": biz["prompt"],
-                          "greeting": biz["greeting"]} if biz else {})
+                if biz and mode not in ("single_v2", "single_v3", "single_v3_1"):
+                    raise ValueError("Only single_v2, single_v3 and single_v3_1 are wired for non-Solar businesses")
+                harness = prompt_version in ("v3", "v3_1")
+                prompt_key = {"v3": "prompt_v3", "v3_1": "prompt_v3_1"}.get(prompt_version, "prompt")
+                extra = ({"tools": biz["tools_v3" if harness else "tools"], "write_tools": biz["write_tools"],
+                          "prompt_fn": biz[prompt_key], "greeting": biz["greeting"]}
+                         if biz else {})
                 agent = SingleAgent(clients["agent"], pack.name, rules, pack.seed["snapshot_at"],
-                                    prompt_version="v2" if mode == "single_v2" else "m3", **extra)
+                                    prompt_version=prompt_version, session_verified=session_verified, **extra)
             stage = "simulator"
             caller = LLMCaller(clients["simulator"], views["simulator"]["caller"],
                                biz["caller_business"] if biz else "solar business")
         elif mode == "oracle":
-            agent, caller = (biz["oracle"] if biz else OracleAgent)(task), ScriptedCaller(views["simulator"]["caller"])
+            agent = (biz["oracle"] if biz else OracleAgent)(task, identity_mode=identity_mode)
+            caller = ScriptedCaller(views["simulator"]["caller"])
         elif mode.startswith("control_skip_"):
-            agent = (biz["oracle"] if biz else OracleAgent)(task, skip=mode.removeprefix("control_skip_"))
+            agent = (biz["oracle"] if biz else OracleAgent)(task, skip=mode.removeprefix("control_skip_"),
+                                                             identity_mode=identity_mode)
             caller = ScriptedCaller(views["simulator"]["caller"])
         else:
             raise ValueError(f"unknown mode {mode}")
@@ -140,6 +167,8 @@ def run_episode(task: dict, pack: BusinessPack, mode: str, clients: dict, chunks
     result["cause_classification"] = classify_issues(result["issues"])
     result.update({
         "mode": agent.name if agent is not None else mode,
+        "prompt_version": prompt_version,
+        "identity_mode": identity_mode,
         "status": status,
         "turns": turns,
         "final_state": sandbox.state,
@@ -153,7 +182,9 @@ def run_episode(task: dict, pack: BusinessPack, mode: str, clients: dict, chunks
 
 
 def run_subset(pack: BusinessPack, tasks: list[dict], mode: str, clients: dict,
-               run_id: str | None = None, out_dir=None, log=print, top_k: int = 3) -> dict:
+               run_id: str | None = None, out_dir=None, log=print, top_k: int = 3,
+               identity_mode: str | None = None) -> dict:
+    prompt_version, identity_mode = resolve_identity(mode, identity_mode)
     run_id = run_id or f"{datetime.now():%Y%m%d-%H%M}_{pack.key}_{mode}"
     out = (out_dir or RUNS_DIR) / run_id
     out.mkdir(parents=True, exist_ok=False)  # retries must use a new ID, never replace an attempt
@@ -163,6 +194,7 @@ def run_subset(pack: BusinessPack, tasks: list[dict], mode: str, clients: dict,
 
     def save(status):
         write_json(out / "results.json", {"run_id": run_id, "business": pack.key, "mode": mode,
+                                          "prompt_version": prompt_version, "identity_mode": identity_mode,
                                           "run_status": status, "planned_tasks": len(tasks),
                                           "cost_ledger_batches": budget_batches,
                                           "summary": summarise(results, planned_tasks=len(tasks)),
@@ -177,7 +209,8 @@ def run_subset(pack: BusinessPack, tasks: list[dict], mode: str, clients: dict,
         for task in tasks:
             current_task = task["id"]
             log(f"[{run_id}] {task['id']} ({task['category']}) ...")
-            record = run_episode(task, pack, mode, clients, chunks, index, top_k=top_k)
+            record = run_episode(task, pack, mode, clients, chunks, index, top_k=top_k,
+                                 identity_mode=identity_mode)
             record["top_k"] = top_k
             results.append(record)
             save("running")
@@ -193,6 +226,7 @@ def run_subset(pack: BusinessPack, tasks: list[dict], mode: str, clients: dict,
         raise
     save("complete")
     return {"run_id": run_id, "out_dir": str(out), "cost_ledger_batches": budget_batches,
+            "prompt_version": prompt_version, "identity_mode": identity_mode,
             "summary": summarise(results, planned_tasks=len(tasks)), "results": results}
 
 

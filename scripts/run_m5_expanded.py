@@ -7,12 +7,20 @@ any call and reported separately. Existing episodes are skipped, never overwritt
 
     python3 scripts/run_m5_expanded.py            # run (resumable)
     python3 scripts/run_m5_expanded.py --summary  # summarise saved episodes only
+
+--prompt-version v3 runs the harness-managed identity candidate (single_v3) into its own folder
+(<folder>_v3) with its own freeze and ledger batch names; the default v2 is the archived setting and
+keeps reproducing/resuming the reported M5 runs. v3 needs the user-filled M5 rerun approval file
+(TEXT_APPROVAL, scope "m5_expanded:<business>"); its cap counts only batches registered under that file
+and is also a ledger approval-group cap. --dry-run prints the plan, folder, batch names and an estimate
+from the archived v2 episodes without any call or ledger change.
 """
 
 import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -23,17 +31,21 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from voice_agent.data.development import load_development, validate_task  # noqa: E402
+from voice_agent.models.approval import approval_spend, batch_spend, load_approval, stamp  # noqa: E402
 from voice_agent.models.budget import CostLedger, max_cost_usd  # noqa: E402
 from voice_agent.models.llm import make_client  # noqa: E402
-from voice_agent.pipelines.episode import run_subset  # noqa: E402
+from voice_agent.pipelines.episode import resolve_identity, run_subset  # noqa: E402
 from voice_agent.utils.common import deep_copy, load_env, read_json, write_json  # noqa: E402
 
 MODEL = "gpt-4o-mini-2024-07-18"
 LEDGER = ROOT / "experiments" / "cost_ledger.json"
 OUT = ROOT / "experiments" / "runs" / "m5_expanded"
 M2 = ROOT / "milestones/M2_dataset"
+TEXT_APPROVAL = ROOT / "milestones/M5_evaluation/evidence/rerun_v3/text_approval.json"
+APPROVED = None  # v3: the loaded approval file (load_approval); v2 keeps the archived chat approval
 APPROVAL = "Srijan, chat: run all Solar cases the runner can simulate (36 unrun cases x 3 reps, ~$0.55 est.)"
 SPEND_CAP = Decimal("3.00")  # hard stop for this script's batches combined
+MODE = "single_v2"  # --prompt-version v3 switches to single_v3
 REPS = (1, 2, 3)
 BATCH_PREFIX = "m5x_"
 LIMITS = {"max_requests": 100, "max_output_tokens": 1200, "max_request_bytes": 64000,
@@ -72,6 +84,12 @@ def spent(data):
     return total
 
 
+def own_spend(data, prefix):
+    """Spend of this run's batches only (prefix + '<task>__r<rep>'), unlike spent() which sums all m5x_*."""
+    pattern = re.compile(re.escape(prefix) + r"(IN|DEV)\d+__r\d+")
+    return sum((batch_spend(data, b) for b in data["batches"] if pattern.fullmatch(b["id"])), Decimal(0))
+
+
 def register(batch_id):
     ledger = CostLedger(LEDGER, batch_id)
     with ledger._locked():
@@ -80,13 +98,18 @@ def register(batch_id):
             raise SystemExit(f"Batch {batch_id} exists; refusing to reuse")
         if spent(data) >= SPEND_CAP:
             raise SystemExit(f"Spend cap ${SPEND_CAP} reached")
+        if APPROVED is not None and approval_spend(data, APPROVED["reference"]) >= APPROVED["cap"]:
+            raise SystemExit(f"Approved cap ${APPROVED['cap']} ({APPROVED['reference']}) reached")
         ceiling = (max_cost_usd(MODEL, LIMITS["max_output_tokens"], data["models"])
                    * LIMITS["max_requests"]).quantize(Decimal("0.000001"), rounding=ROUND_CEILING)
-        data["batches"].append({"id": batch_id, "allocation": "text_development", "approved": True,
+        batch = {"id": batch_id, "allocation": "text_development", "approved": True,
                                 "approval_reference": APPROVAL,
                                 "approved_at_utc": datetime.now(timezone.utc).isoformat(),
                                 "max_cost_usd": str(ceiling), "model": MODEL,
-                                "purpose": "M5 expanded Solar episode", "limits": dict(LIMITS), "requests": []})
+                                "purpose": "M5 expanded Solar episode", "limits": dict(LIMITS), "requests": []}
+        if APPROVED is not None:
+            stamp(batch, data, APPROVED)
+        data["batches"].append(batch)
         ledger._save(data)
     return ledger
 
@@ -96,16 +119,21 @@ def freeze(cases, test):
     hashes = {t["id"]: hashlib.sha256(json.dumps(t, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
               for t in cases}
     if path.exists():
-        saved = read_json(path)["scenario_sha256"]
+        frozen = read_json(path)
+        saved = frozen["scenario_sha256"]
         changed = [i for i in hashes if saved.get(i) != hashes[i]]
         if changed:
             raise SystemExit(f"Frozen scenarios changed: {changed}")
+        if frozen["setting"].get("mode", "single_v2") != MODE:
+            raise SystemExit(f"{path} was frozen for mode {frozen['setting']['mode']}, not {MODE}")
         return
+    version, identity_mode = resolve_identity(MODE)
     write_json(path, {"frozen_at_utc": datetime.now(timezone.utc).isoformat(),
                       "held_out_ids": sorted(test & set(hashes)),
                       "rule": "No prompt, guard, gold or setting change between freeze and reporting; "
                               "held-out IDs reported separately and not used for tuning.",
-                      "setting": {"model": MODEL, "mode": "single_v2", "doc": "short", "top_k": 3},
+                      "setting": {"model": MODEL, "mode": MODE, "prompt_version": version,
+                                  "identity_mode": identity_mode, "doc": "short", "top_k": 3},
                       "scenario_sha256": hashes})
 
 
@@ -126,13 +154,17 @@ def run(cases, test, packs):
             ledger = register(BATCH_PREFIX + run_id)
             clients = {role: make_client(role.upper(), budget=ledger) for role in ("agent", "simulator", "judge")}
             try:
-                r = run_subset(replace(pack, seed=seed, scenarios=[t]), [t], "single_v2", clients, run_id=run_id,
+                r = run_subset(replace(pack, seed=seed, scenarios=[t]), [t], MODE, clients, run_id=run_id,
                                out_dir=OUT, log=lambda *_: None, top_k=3)["results"][0]
                 print(f"{run_id}: status={r['status']} crm={r['db_pass']} reward={r['reward']}", flush=True)
             except Exception as err:  # partial record kept by run_subset
                 print(f"{run_id}: ERROR {type(err).__name__}: {err}", flush=True)
-            write_json(OUT / run_id / "cell.json", {"task": t["id"], "rep": rep, "batch": ledger.batch_id,
-                                                    "held_out": t["id"] in test, "approval": APPROVAL})
+            version, identity_mode = resolve_identity(MODE)
+            write_json(OUT / run_id / "cell.json", {"task": t["id"], "rep": rep, "mode": MODE,
+                                                    "prompt_version": version, "identity_mode": identity_mode,
+                                                    "batch": ledger.batch_id,
+                                                    "held_out": t["id"] in test,
+                                                    "approval": APPROVED["reference"] if APPROVED else APPROVAL})
 
 
 def summary(test):
@@ -166,26 +198,68 @@ def summary(test):
                 "per_task_full_pass": {t: v for t, v in sorted(g["per_task"].items())}}
             for k, g in groups.items()}
     data = read_json(LEDGER)
-    out = {"generated_at_utc": datetime.now(timezone.utc).isoformat(), "spend_usd": str(spent(data)), "groups": rows}
+    own = str(own_spend(data, BATCH_PREFIX))
+    # v2 keeps its archived meaning (all m5x_* batches, cumulative across businesses); v3 counts only its own.
+    out = {"generated_at_utc": datetime.now(timezone.utc).isoformat(),
+           "spend_usd": own if MODE == "single_v3" else str(spent(data)), "spend_usd_own_batches": own,
+           "batch_prefix": BATCH_PREFIX, "groups": rows}
     write_json(OUT / "summary.json", out)
     for k, v in rows.items():
         print(k, {x: y for x, y in v.items() if x != "per_task_full_pass"})
     print("spend $", out["spend_usd"])
 
 
+def dry_run(cases, test, business, version):
+    """Print the plan without calls, ledger change or folder creation."""
+    data = read_json(LEDGER)
+    v2_dir = OUT.with_name(OUT.name.removesuffix("_v3"))
+    todo = [f"{t['id']}__r{rep}" for rep in REPS for t in cases if not (OUT / f"{t['id']}__r{rep}").exists()]
+    total, n = Decimal(0), 0
+    for run_id in todo:  # archived v2 cost of the same task/repetition
+        path = v2_dir / run_id / "results.json"
+        batches = set(read_json(path).get("cost_ledger_batches", [])) if path.exists() else set()
+        found = [b for b in data["batches"] if b["id"] in batches]
+        if found:
+            total += sum(batch_spend(data, b) for b in found)
+            n += 1
+    print(f"mode {MODE} (prompt {version}); output folder {OUT.relative_to(ROOT)}; {len(todo)} episodes to run")
+    if todo:
+        print(f"ledger batches {BATCH_PREFIX}{todo[0]} ... {BATCH_PREFIX}{todo[-1]} (one per episode)")
+    print(f"held-out frozen first: {sorted(test & {t['id'] for t in cases})}")
+    print("approval:", f"{TEXT_APPROVAL.relative_to(ROOT)} scope m5_expanded:{business}" if version == "v3" else APPROVAL)
+    print(f"estimated cost from archived v2 episodes: ${total:.4f} for {n}/{len(todo)} episodes"
+          + (f" (~${total * len(todo) / n:.4f} scaled)" if n and n < len(todo) else ""))
+    print(f"this prefix spent so far ${own_spend(data, BATCH_PREFIX):.4f}; all m5x_* ${spent(data):.4f} "
+          f"(script cap ${SPEND_CAP})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--business", choices=["solar", "furniture", "dental"], default="solar")
+    ap.add_argument("--prompt-version", choices=["v2", "v3"], default="v2",
+                    help="v3 = harness-managed identity (single_v3), saved in a separate _v3 folder")
     ap.add_argument("--attempt", type=int, default=1, help="new ledger batch names for a rerun; batches are never reused")
+    ap.add_argument("--dry-run", action="store_true", help="print the plan; no calls, no ledger or folder change")
     args = ap.parse_args()
-    global OUT, BATCH_PREFIX
+    global OUT, BATCH_PREFIX, MODE, APPROVED
     if args.business != "solar":
         OUT = ROOT / "experiments" / "runs" / f"m5_{args.business}"
         BATCH_PREFIX = f"m5x_{args.business}_" + (f"a{args.attempt}_" if args.attempt > 1 else "")
-    load_env()
+    if args.prompt_version == "v3":
+        MODE = "single_v3"
+        OUT = OUT.with_name(OUT.name + "_v3")
+        BATCH_PREFIX = BATCH_PREFIX + "v3_"
+    if args.prompt_version == "v3" and args.business == "solar" and args.attempt > 1:
+        BATCH_PREFIX = BATCH_PREFIX + f"a{args.attempt}_"
     cases, test, packs = load_cases(args.business)
     print(f"{len(cases)} cases, {len(test)} held-out, {len(cases) * len(REPS)} episodes planned", flush=True)
+    if args.dry_run:
+        dry_run(cases, test, args.business, args.prompt_version)
+        return
+    if args.prompt_version == "v3" and not args.summary:
+        APPROVED = load_approval(TEXT_APPROVAL, f"m5_expanded:{args.business}", MODEL, ROOT)
+    load_env()
     if not args.summary:
         run(cases, test, packs)
     summary(test)

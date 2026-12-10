@@ -22,3 +22,7 @@ Each run writes to `experiments/runs/<run_id>/`: `results.json` (scores, transcr
 ## Local model used for the M3 verification run
 
 Ollama 0.40.14 with `qwen3:8b` (thinking disabled via `reasoning_effort: none`). Set `LLM_PROVIDER=ollama`, `LLM_MODEL=qwen3:8b`. Install Ollama and run `ollama pull qwen3:8b` first.
+
+## Since M6
+
+The full clone → setup → run → test path, the Docker image and the troubleshooting guide are in the repository [README](../README.md) (§4–8 and §11). The clean-clone verification log is [`milestones/M6_deployment/evidence/clean_setup.log`](../milestones/M6_deployment/evidence/clean_setup.log).

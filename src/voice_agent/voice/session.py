@@ -35,22 +35,28 @@ class VoiceSession:
 
     @classmethod
     def create(cls, mode, speech, client, out_dir, *, task_id=None, voice="alloy", stt_prompt=None):
-        if mode not in ("single_v2", "multi"):
+        if mode not in ("single_v2", "multi", "single_v3", "multi_v3"):
             raise ValueError("Invalid mode")
+        version = "v3" if mode.endswith("_v3") else "v2"
+        identity_mode = "harness" if version == "v3" else "agent"
         pack = load_business("solar")
         chunks = chunk_knowledge(pack)
         index = BM25Index([c for c in chunks if c["kind"] == "sourced_fact"])
         harness = task_views(pack.scenario(task_id))["harness"] if task_id else {}
-        sandbox = CRMSandbox(pack.seed, harness, index)
+        sandbox = CRMSandbox(pack.seed, harness, index, identity_mode=identity_mode)
+        verified = sandbox.session_contact_id is not None if identity_mode == "harness" else None
         if (not isinstance(client, OpenAICompatibleClient) or client.model != "gpt-4o-mini-2024-07-18"
                 or client.base_url != "https://api.openai.com/v1" or client.role != "AGENT"
                 or not isinstance(client.budget, CostLedger)):
             raise ValueError("Voice requires a budgeted direct OpenAI gpt-4o-mini-2024-07-18 AGENT client")
         rules = [c for c in chunks if c["kind"] == "sandbox_rule"]
-        agent = (MultiAgent(client, pack.name, rules, pack.seed["snapshot_at"]) if mode == "multi" else
-                 SingleAgent(client, pack.name, rules, pack.seed["snapshot_at"], prompt_version="v2"))
+        agent = (MultiAgent(client, pack.name, rules, pack.seed["snapshot_at"], version, session_verified=verified)
+                 if mode.startswith("multi") else
+                 SingleAgent(client, pack.name, rules, pack.seed["snapshot_at"], prompt_version=version,
+                             session_verified=verified))
         session = cls(agent, sandbox, speech, out_dir, voice=voice, stt_prompt=stt_prompt)
-        session.record["configuration"] = {"mode": mode, "task_id": task_id, "model": client.model,
+        session.record["configuration"] = {"mode": mode, "prompt_version": version, "identity_mode": identity_mode,
+            "task_id": task_id, "model": client.model,
             "business_clock": pack.seed["snapshot_at"], "stt": getattr(speech, "stt_model", "whisper-1"), "stt_prompt": stt_prompt,
             "tts": getattr(speech, "tts_model", "tts-1"), "voice": voice, "retrieval_top_k": 3, "half_duplex": True}
         session.save()

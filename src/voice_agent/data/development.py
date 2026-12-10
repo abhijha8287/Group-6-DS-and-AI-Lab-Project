@@ -70,6 +70,8 @@ def case_pack(task, packs):
 def validate_task(task, packs):
     views = task_views(task)
     check_views(views)
+    # Fixture keys use the full (agent-mode) tool names: a verify_identity fixture is trusted harness
+    # data in both identity modes, so the same scenarios validate for v2 and v3.
     if not isinstance(task["tool_results"], dict) or not set(task["tool_results"]) <= TOOL_NAMES:
         raise ValueError("Unknown tool fixture")
     if set(task["environment"]) - {"identity_fixture", "snapshot_at"}:

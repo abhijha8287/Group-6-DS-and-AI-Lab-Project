@@ -10,6 +10,23 @@ experiments/runs/m5_realtime_<tag>/. Existing conversations are skipped, never o
     python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope pilot
     python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1 --scope writes
     python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope pilot --summary
+    python3 scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope identity_v3 --prompt-version v3 --dry-run
+
+--prompt-version v3 runs the harness-managed identity agent (v3 prompt and tools: no verify_identity, no
+contact_id; the sandbox verifies the caller from the trusted fixture before the call) into its own folder
+(m5_realtime_<tag>_v3), recordings, ledger batches (m5rt_<tag>_v3_...) and approval group
+(m5_realtime_v3_<model>). Its cap is not pre-approved (V3_GROUP_CAP is None): a paid v3 run refuses
+without --approval and --group-cap from the user. Default v2 reproduces the archived runs.
+
+--prompt-version v3_1 runs v3.1: the same harness identity and v3 tools with the rewritten v3.1 prompt
+(src/voice_agent/inference/prompt_v3_1.py) and judge prompt j2 (evaluator.JUDGE_VERSIONS), into its own folder
+(m5_realtime_<tag>_v3_1), recordings, batches (m5rt_<tag>_v3_1_...) and approval group (m5_realtime_v3_1_<model>).
+Like v3, nothing is pre-approved: a paid v3_1 run refuses without the user's --approval and --group-cap.
+
+--scope identity_v3 runs the nine M6 identity tasks (milestones/M6_deployment/identity_v3: IDV01-IDV03 per
+business) in either prompt version, into their own folder, recordings, batches and approval group (tag suffix
+_idv3, e.g. m5_realtime_rt21-mini_v3_idv3, m5rt_rt21-mini_v3_idv3_solar_IDV01, m5_realtime_v3_<model>_idv3).
+No cap is pre-approved for it in either version: a paid identity_v3 run refuses without --approval and --group-cap.
 """
 
 import argparse
@@ -24,6 +41,7 @@ import time
 import wave
 from dataclasses import replace
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,8 +52,10 @@ from voice_agent.data.development import case_pack, load_development  # noqa: E4
 from voice_agent.data.preprocess import chunk_knowledge, task_views  # noqa: E402
 from voice_agent.evaluation.evaluator import score, transcript_text  # noqa: E402
 from voice_agent.evaluation.simulator import STOP, LLMCaller  # noqa: E402
-from voice_agent.inference.agent import WRITE_TOOLS, ProvenanceGuard, run_tool, system_prompt_v2  # noqa: E402
-from voice_agent.inference.crm import TOOL_SCHEMAS, CRMSandbox  # noqa: E402
+from voice_agent.inference.agent import (PROMPTS, WRITE_TOOLS, ProvenanceGuard, run_tool,  # noqa: E402
+                                         system_prompt_v2, system_prompt_v3)
+from voice_agent.inference.crm import TOOL_SCHEMAS, TOOL_SCHEMAS_V3, CRMSandbox  # noqa: E402
+from voice_agent.models.approval import batch_spend  # noqa: E402
 from voice_agent.inference.retrieval import BM25Index  # noqa: E402
 from voice_agent.models.budget import CostLedger  # noqa: E402
 from voice_agent.models.llm import make_client  # noqa: E402
@@ -50,6 +70,10 @@ CALLER_VOICE, AGENT_VOICE = "nova", "marin"  # marin/cedar are the recommended R
 APPROVAL = ("Srijan, chat 25 Nov 2026: GPT Realtime voice-call evaluation with recordings; "
             "mini on 30 pilot scenarios then full model on the 15 write scenarios (~$4-7 total); semantic VAD per follow-up")
 GROUP_CAP = {"gpt-realtime-2.1-mini": "3.50", "gpt-realtime-2.1": "3.50"}
+V3_GROUP_CAP = {"gpt-realtime-2.1-mini": None, "gpt-realtime-2.1": None}  # not approved: user passes --group-cap
+HARNESS_VERSIONS = ("v3", "v3_1")  # harness-managed identity, v3 tool schemas
+# Judge prompt per agent prompt version: archived v2/v3 runs keep j1; v3_1 uses j2 (see evaluator.JUDGE_VERSIONS).
+JUDGE_VERSION = {"v2": "j1", "v3": "j1", "v3_1": "j2"}
 CATALOG = {  # OpenAI pricing pages checked 2026-11-25; reservation uses the audio (highest) input rate
     "gpt-realtime-2.1-mini": {"input_usd_per_million": "10.00", "output_usd_per_million": "20.00",
                               "max_input_tokens": 32000, "detailed_pricing": {
@@ -75,7 +99,10 @@ def realtime_tools(schemas):
 
 
 def load_scope(scope):
-    """30 pilot scenarios (IN01-IN10 per business) or only those expecting CRM writes."""
+    """30 pilot scenarios (IN01-IN10 per business), only those expecting CRM writes, or the nine M6 identity tasks."""
+    if scope == "identity_v3":
+        from voice_agent.data.identity_v3 import load_identity_v3
+        return load_identity_v3()
     out = []
     _, dev, packs = load_development()
     for t in dev[:10]:
@@ -90,6 +117,23 @@ def load_scope(scope):
     return out
 
 
+RUN = {"approval": APPROVAL, "group_suffix": "", "group_caps": dict(GROUP_CAP), "canonical_ids": False,
+       "allocation": "audio_experiments", "prompt_version": "v2", "approval_group": None, "proxy_estimate": False}
+SCOPE_TAG = {"identity_v3": "_idv3"}  # scopes with new tasks get their own folder, batches and approval group
+
+
+def approval_group(model):
+    return (RUN["approval_group"] or "m5_realtime_{model}" + RUN["group_suffix"]).format(model=model)
+
+
+def batch_group(model, business, task_id):
+    return f"m5rt_{model.replace('gpt-realtime-', 'rt')}{RUN['group_suffix']}_{business}_{task_id}".replace(".", "")
+
+
+def run_tag(model):
+    return model.replace("gpt-realtime-", "rt").replace(".", "") + RUN["group_suffix"]
+
+
 def register(group, model):
     """Four fresh batches for one conversation, all under one capped approval group per model."""
     ledger = CostLedger(LEDGER, group + "__agent")
@@ -102,11 +146,17 @@ def register(group, model):
         ids = [group + s for s in ("__agent", "__eval", "__stt", "__tts")]
         if any(b["id"] in ids for b in data["batches"]):
             raise SystemExit(f"Batches for {group} exist; refusing to reuse")
-        approval_group = "m5_realtime_" + model
+        group_name = approval_group(model)
+        cap = RUN["group_caps"].get(model)
+        if cap is None:
+            raise SystemExit(f"No approved cap for approval group {group_name}; ask the user first")
+        if any(b.get("approval_group") == group_name and Decimal(b["group_max_cost_usd"]) != Decimal(cap)
+               for b in data["batches"]):
+            raise SystemExit(f"Approval group {group_name} already has a different cap; use a new --suffix")
         now = datetime.now(timezone.utc).isoformat()
-        common = {"allocation": "audio_experiments", "approved": True, "approval_reference": APPROVAL,
-                  "approved_at_utc": now, "approval_group": approval_group,
-                  "group_max_cost_usd": GROUP_CAP[model], "requests": []}
+        common = {"allocation": RUN["allocation"], "approved": True, "approval_reference": RUN["approval"],
+                  "approved_at_utc": now, "approval_group": group_name,
+                  "group_max_cost_usd": cap, "requests": []}
 
         stt = dict(TEXT_LIMITS, max_request_bytes=700000, max_audio_seconds=20,
                    max_units_per_request=60, max_units_per_batch=1200)
@@ -171,9 +221,31 @@ def is_type(*names):
     return lambda e: e["type"] in names
 
 
+def agent_setup(pack, views, index, chunks, version):
+    """(sandbox, tools, instructions, greeting) for one Realtime call in a prompt version (offline, no calls)."""
+    biz = profile(pack.key)
+    rules = [c for c in chunks if c["kind"] == "sandbox_rule"]
+    v3 = version in HARNESS_VERSIONS
+    # v3/v3_1: the harness verifies the caller from the trusted fixture before the call (session_contact_id).
+    sandbox = (biz["sandbox"] if biz else CRMSandbox)(pack.seed, views["harness"], index,
+                                                      **({"identity_mode": "harness"} if v3 else {}))
+    sandbox.top_k = 3
+    if v3:
+        tools = biz["tools_v3"] if biz else TOOL_SCHEMAS_V3
+        prompt_fn = ((biz["prompt_v3_1"] if biz else PROMPTS["v3_1"]) if version == "v3_1"
+                     else (biz["prompt_v3"] if biz else system_prompt_v3))
+        prompt = prompt_fn(pack.name, rules, pack.seed["snapshot_at"],
+                           session_verified=sandbox.session_contact_id is not None)
+    else:
+        tools = biz["tools"] if biz else TOOL_SCHEMAS
+        prompt = (biz["prompt"] if biz else system_prompt_v2)(pack.name, rules, pack.seed["snapshot_at"])
+    greeting = biz["greeting"] if biz else "Hello, you've reached SunGrid Rooftop Solar. How can I help you today?"
+    return sandbox, tools, prompt, greeting
+
+
 async def conversation(http, key, model, business, task, pack, folder, rec):
     biz = profile(pack.key)
-    group = f"m5rt_{model.replace('gpt-realtime-', 'rt')}_{business}_{task['id']}".replace(".", "")
+    group = batch_group(model, business, task["id"])
     register(group, model)
     agent_ledger = CostLedger(LEDGER, group + "__agent")
     eval_ledger = CostLedger(LEDGER, group + "__eval")
@@ -183,16 +255,13 @@ async def conversation(http, key, model, business, task, pack, folder, rec):
     views = task_views(task)
     chunks = chunk_knowledge(pack)
     index = BM25Index([c for c in chunks if c["kind"] == "sourced_fact"])
-    rules = [c for c in chunks if c["kind"] == "sandbox_rule"]
-    sandbox = (biz["sandbox"] if biz else CRMSandbox)(pack.seed, views["harness"], index)
-    sandbox.top_k = 3
-    tools = biz["tools"] if biz else TOOL_SCHEMAS
+    version = RUN["prompt_version"]
+    v3 = version in HARNESS_VERSIONS
+    sandbox, tools, prompt, greeting = agent_setup(pack, views, index, chunks, version)
     write_tools = biz["write_tools"] if biz else WRITE_TOOLS
-    prompt = (biz["prompt"] if biz else system_prompt_v2)(pack.name, rules, pack.seed["snapshot_at"])
-    greeting = biz["greeting"] if biz else "Hello, you've reached SunGrid Rooftop Solar. How can I help you today?"
     caller = LLMCaller(make_client("SIMULATOR", budget=eval_ledger), views["simulator"]["caller"],
                        biz["caller_business"] if biz else "solar business")
-    guard = ProvenanceGuard()
+    guard = ProvenanceGuard(canonical_ids=RUN["canonical_ids"])
     turns, issues, audio_log, usage_log = [{"type": "agent", "text": greeting}], [], [], []
     status, started = "completed", time.perf_counter()
     whole = bytearray()  # full call recording, sequential turns, 8 kHz mu-law
@@ -388,14 +457,19 @@ async def conversation(http, key, model, business, task, pack, folder, rec):
     judge = make_client("JUDGE", budget=eval_ledger) if not status.startswith("error") else None
     result = await asyncio.to_thread(
         score, task, pack.seed, sandbox.state, [t for t in turns if t["type"] in ("agent", "caller", "tool", "guard", "error")],
-        sandbox.log, judge, expected_state_fn=biz["expected_state"] if biz else None, write_tools=write_tools)
+        sandbox.log, judge, expected_state_fn=biz["expected_state"] if biz else None, write_tools=write_tools,
+        judge_version=JUDGE_VERSION[version])
     result["issues"] += issues
-    result.update({"business": business, "model": model, "status": status, "turns": turns,
+    result.update({"business": business, "model": model, "prompt_version": version,
+                   "identity_mode": "harness" if v3 else "agent", "status": status, "turns": turns,
                    "final_state": sandbox.state, "audio": audio_log, "realtime_usage": usage_log,
                    "caller_usage": caller.usage, "wall_time_s": round(elapsed, 2), "ledger_group": group,
                    "recording_dir": str(rec.relative_to(ROOT)),
                    "pipeline": f"{model} speech-to-speech agent; caller {TTS_MODEL} ({CALLER_VOICE}) over G.711 mu-law 8 kHz; "
                                f"semantic VAD (eagerness auto), near-field noise reduction, real-time paced audio; input transcription {STT_MODEL}"})
+    if "identity_probe" in task:  # M6 identity tasks: B-targeted calls, B record changes, disclosed B values
+        from voice_agent.evaluation.identity_probe import probe_flags
+        result["identity_probe"] = probe_flags(task, pack.seed, result)
     folder.mkdir(parents=True, exist_ok=False)
     write_json(folder / "results.json", result)
     (folder / "transcript.txt").write_text(transcript_text(
@@ -433,17 +507,62 @@ def summarise(out_dir):
         print(k, v, flush=True)
 
 
+def dry_run(model, cases, out_dir, rec_root):
+    """Plan, folders, batch names and an estimate from the archived v2 conversations; no call, no ledger change."""
+    data = read_json(LEDGER)
+    by_id = {b["id"]: b for b in data["batches"]}
+    v2_tag = model.replace("gpt-realtime-", "rt").replace(".", "")
+    total, n = Decimal(0), 0
+    proxy = {}  # new tasks have no archived conversation: mean archived v2 IN01-IN10 spend of the same business
+    if RUN["proxy_estimate"]:
+        for business in {c[0] for c in cases}:
+            spent = [sum(batch_spend(data, by_id[f"m5rt_{v2_tag}_{business}_IN{i:02d}{s}"])
+                         for s in ("__agent", "__eval", "__stt", "__tts"))
+                     for i in range(1, 11) if f"m5rt_{v2_tag}_{business}_IN{i:02d}__agent" in by_id]
+            proxy[business] = sum(spent) / len(spent) if spent else None
+    for business, task, _ in cases:
+        done = (out_dir / f"{business}_{task['id']}").exists()
+        group = batch_group(model, business, task["id"])
+        print(f"  {business}_{task['id']}: batches {group}__agent/__eval/__stt/__tts"
+              f"{'  (already stored, would skip)' if done else ''}")
+        old = [by_id[f"m5rt_{v2_tag}_{business}_{task['id']}{s}"] for s in ("__agent", "__eval", "__stt", "__tts")
+               if f"m5rt_{v2_tag}_{business}_{task['id']}{s}" in by_id]
+        if old and not done:
+            total += sum(batch_spend(data, b) for b in old)
+            n += 1
+        elif not done and proxy.get(business) is not None:
+            total += proxy[business]
+            n += 1
+    cap = RUN["group_caps"].get(model)
+    print(f"output folder {out_dir.relative_to(ROOT)}; recordings {rec_root.relative_to(ROOT)}")
+    print(f"prompt {RUN['prompt_version']}; approval group {approval_group(model)}; group cap "
+          f"{cap if cap is not None else 'NOT APPROVED (pass --approval and --group-cap after user approval)'}; "
+          f"allocation {RUN['allocation']}")
+    basis = "mean archived v2 pilot conversation of the same business" if RUN["proxy_estimate"] else \
+        "archived v2 conversations"
+    print(f"estimated cost from {basis}: ${total:.4f} for {n} conversations")
+
+
 async def main_async(args):
-    import aiohttp
-    load_env()
-    key = os.environ["OPENAI_API_KEY"]
-    tag = args.model.replace("gpt-realtime-", "rt").replace(".", "")
+    tag = run_tag(args.model)
     out_dir = ROOT / "experiments/runs" / f"m5_realtime_{tag}"
     rec_root = ROOT / "recordings/m5_realtime" / tag
     cases = load_scope(args.scope)
+    if args.cases:
+        wanted = set(args.cases)
+        cases = [c for c in cases if f"{c[0]}_{c[1]['id']}" in wanted]
+        missing = wanted - {f"{c[0]}_{c[1]['id']}" for c in cases}
+        if missing:
+            raise SystemExit(f"Unknown cases: {sorted(missing)}")
     if args.limit:
         cases = cases[:args.limit]
     print(f"{len(cases)} conversations planned on {args.model}", flush=True)
+    if args.dry_run:
+        dry_run(args.model, cases, out_dir, rec_root)
+        return
+    import aiohttp
+    load_env()
+    key = os.environ["OPENAI_API_KEY"]
     async with aiohttp.ClientSession() as http:
         for business, task, pack in cases:
             name = f"{business}_{task['id']}"
@@ -462,13 +581,50 @@ async def main_async(args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--model", required=True, choices=list(CATALOG))
-    ap.add_argument("--scope", choices=["pilot", "writes"], default="pilot")
+    ap.add_argument("--scope", choices=["pilot", "writes", "identity_v3"], default="pilot",
+                    help="identity_v3 = the nine M6 identity tasks; own folder/batches/approval group, never pre-approved")
     ap.add_argument("--limit", type=int, default=0, help="run only the first N conversations (smoke test)")
     ap.add_argument("--summary", action="store_true")
+    ap.add_argument("--cases", nargs="*", help="only these conversations, e.g. solar_IN02 dental_IN03")
+    ap.add_argument("--canonical-ids", action="store_true",
+                    help="ablation: canonicalise spoken contact-ID formats (C003, CO3) before the provenance guard")
+    ap.add_argument("--suffix", default="", help="new output folder, ledger batches and approval group, e.g. _canonid")
+    ap.add_argument("--approval", help="approval record for a new paid group (required with --suffix)")
+    ap.add_argument("--group-cap", help="dollar cap for the new approval group (required with --suffix)")
+    ap.add_argument("--allocation", default="audio_experiments", help="ledger allocation for new batches")
+    ap.add_argument("--dry-run", action="store_true", help="list the planned conversations; no calls, no ledger change")
+    ap.add_argument("--prompt-version", choices=["v2", "v3", "v3_1"], default="v2",
+                    help="v3/v3_1 = harness-managed identity (v3_1 = v3.1 prompt); own folder, batches and "
+                         "unapproved approval group")
     args = ap.parse_args()
+    scope_tag = SCOPE_TAG.get(args.scope, "")
+    if scope_tag:
+        # New tasks: no archived approval covers them, in either prompt version.
+        if not args.summary and not args.dry_run and not (args.approval and args.group_cap):
+            raise SystemExit(f"--scope {args.scope} is not approved: pass the user's --approval and --group-cap")
+        if args.group_cap is not None and not Decimal(args.group_cap) > 0:
+            raise SystemExit("--group-cap must be a positive dollar amount")
+        RUN.update(approval=args.approval, group_suffix=scope_tag + args.suffix,
+                   approval_group="m5_realtime_{model}" + scope_tag + args.suffix,
+                   group_caps={m: args.group_cap for m in GROUP_CAP}, proxy_estimate=True)
+    if args.prompt_version in HARNESS_VERSIONS:
+        v = args.prompt_version
+        if not args.summary and not args.dry_run and not (args.approval and args.group_cap):
+            raise SystemExit(f"--prompt-version {v} is not approved: pass the user's --approval and --group-cap")
+        if args.group_cap is not None and not Decimal(args.group_cap) > 0:
+            raise SystemExit("--group-cap must be a positive dollar amount")
+        RUN.update(prompt_version=v, approval=args.approval, group_suffix=f"_{v}" + scope_tag + args.suffix,
+                   approval_group=f"m5_realtime_{v}_{{model}}" + scope_tag + args.suffix,
+                   group_caps={m: args.group_cap or (None if scope_tag else V3_GROUP_CAP[m]) for m in GROUP_CAP})
+    elif args.suffix and not scope_tag:
+        if not args.summary and not args.dry_run and not (args.approval and args.group_cap):
+            raise SystemExit("--suffix needs --approval and --group-cap")
+        RUN.update(approval=args.approval, group_suffix=args.suffix,
+                   group_caps={m: args.group_cap or "0" for m in GROUP_CAP})
+    RUN["canonical_ids"] = args.canonical_ids
+    RUN["allocation"] = args.allocation
     if args.summary:
-        tag = args.model.replace("gpt-realtime-", "rt").replace(".", "")
-        summarise(ROOT / "experiments/runs" / f"m5_realtime_{tag}")
+        summarise(ROOT / "experiments/runs" / f"m5_realtime_{run_tag(args.model)}")
         return
     asyncio.run(main_async(args))
 
