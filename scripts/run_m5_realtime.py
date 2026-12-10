@@ -61,6 +61,7 @@ from voice_agent.evaluation.simulator import STOP, LLMCaller  # noqa: E402
 from voice_agent.inference.agent import (PROMPTS, WRITE_TOOLS, ProvenanceGuard, run_tool,  # noqa: E402
                                          system_prompt_v2, system_prompt_v3)
 from voice_agent.inference.crm import TOOL_SCHEMAS, TOOL_SCHEMAS_V3, CRMSandbox  # noqa: E402
+from voice_agent.inference.prompt_v3_2 import PROMPTS_V3_2, tool_names  # noqa: E402
 from voice_agent.models.approval import batch_spend  # noqa: E402
 from voice_agent.inference.retrieval import BM25Index  # noqa: E402
 from voice_agent.models.budget import CostLedger  # noqa: E402
@@ -77,9 +78,9 @@ APPROVAL = ("Srijan, chat 25 Nov 2026: GPT Realtime voice-call evaluation with r
             "mini on 30 pilot scenarios then full model on the 15 write scenarios (~$4-7 total); semantic VAD per follow-up")
 GROUP_CAP = {"gpt-realtime-2.1-mini": "3.50", "gpt-realtime-2.1": "3.50"}
 V3_GROUP_CAP = {"gpt-realtime-2.1-mini": None, "gpt-realtime-2.1": None}  # not approved: user passes --group-cap
-HARNESS_VERSIONS = ("v3", "v3_1")  # harness-managed identity, v3 tool schemas
+HARNESS_VERSIONS = ("v3", "v3_1", "v3_2")  # harness-managed identity, v3 tool schemas
 # Judge prompt per agent prompt version: archived v2/v3 runs keep j1; v3_1 uses j2 (see evaluator.JUDGE_VERSIONS).
-JUDGE_VERSION = {"v2": "j1", "v3": "j1", "v3_1": "j3"}  # v3_1 first runs used j2; j3 from 10 Dec r2 on
+JUDGE_VERSION = {"v2": "j1", "v3": "j1", "v3_1": "j3", "v3_2": "j3"}  # v3_1 first runs used j2; j3 from 10 Dec r2 on
 CATALOG = {  # OpenAI pricing pages checked 2026-11-25; reservation uses the audio (highest) input rate
     "gpt-realtime-2.1-mini": {"input_usd_per_million": "10.00", "output_usd_per_million": "20.00",
                               "max_input_tokens": 32000, "detailed_pricing": {
@@ -237,6 +238,10 @@ def is_type(*names):
     return lambda e: e["type"] in names
 
 
+def tool_name(schema):
+    return schema.get("name") or schema["function"]["name"]
+
+
 def agent_setup(pack, views, index, chunks, version):
     """(sandbox, tools, instructions, greeting) for one Realtime call in a prompt version (offline, no calls)."""
     biz = profile(pack.key)
@@ -246,7 +251,14 @@ def agent_setup(pack, views, index, chunks, version):
     sandbox = (biz["sandbox"] if biz else CRMSandbox)(pack.seed, views["harness"], index,
                                                       **({"identity_mode": "harness"} if v3 else {}))
     sandbox.top_k = 3
-    if v3:
+    if version == "v3_2":  # v3.2: verified sessions lose find_lead/create_lead (prompt_v3_2.tool_names)
+        verified = sandbox.session_contact_id is not None
+        keep = set(tool_names(pack.key if pack.key in PROMPTS_V3_2 else "solar", verified,
+                              [tool_name(t) for t in (biz["tools_v3"] if biz else TOOL_SCHEMAS_V3)]))
+        tools = [t for t in (biz["tools_v3"] if biz else TOOL_SCHEMAS_V3) if tool_name(t) in keep]
+        prompt = PROMPTS_V3_2[pack.key if pack.key in PROMPTS_V3_2 else "solar"](
+            pack.name, rules, pack.seed["snapshot_at"], session_verified=verified)
+    elif v3:
         tools = biz["tools_v3"] if biz else TOOL_SCHEMAS_V3
         prompt_fn = ((biz["prompt_v3_1"] if biz else PROMPTS["v3_1"]) if version == "v3_1"
                      else (biz["prompt_v3"] if biz else system_prompt_v3))
@@ -639,7 +651,7 @@ def main():
     ap.add_argument("--group-cap", help="dollar cap for the new approval group (required with --suffix)")
     ap.add_argument("--allocation", default="audio_experiments", help="ledger allocation for new batches")
     ap.add_argument("--dry-run", action="store_true", help="list the planned conversations; no calls, no ledger change")
-    ap.add_argument("--prompt-version", choices=["v2", "v3", "v3_1"], default="v2",
+    ap.add_argument("--prompt-version", choices=["v2", "v3", "v3_1", "v3_2"], default="v2",
                     help="v3/v3_1 = harness-managed identity (v3_1 = v3.1 prompt); own folder, batches and "
                          "unapproved approval group")
     ap.add_argument("--parallel", type=int, default=1, choices=[1, 2, 3],
