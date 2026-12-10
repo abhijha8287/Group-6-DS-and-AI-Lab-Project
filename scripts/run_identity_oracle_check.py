@@ -9,6 +9,11 @@ Suites: solar_pilot (M2 IN01-IN10), solar_dev (frozen M4 development IN01-IN10 +
 solar_m2x (M2 expanded IN11-IN40), dental (IN01-IN40), furniture (IN01-IN40).
 
     python3 scripts/run_identity_oracle_check.py [--out experiments/runs/m6_harness_identity_oracle]
+    python3 scripts/run_identity_oracle_check.py --prompt-version v3_1   # -> m6_v3_1_harness_identity_oracle
+
+--prompt-version v3_1 runs the same oracle/controls (v3.1 shares v3's harness protocol and tools; the
+oracle replays the answer key, so no prompt is sent) and also renders, per task and mode, the v3.1 prompt
+the harness session would get, failing if it mentions an identity check (prompt_v3_1.FORBIDDEN).
 
 Writes one compact JSON per suite/identity/mode plus summary.json; exits 1 if the two protocols
 disagree on any task's CRM outcome or if a harness-mode tool call carries contact_id/verify_identity.
@@ -28,6 +33,7 @@ from voice_agent.businesses import dental, furniture  # noqa: E402
 from voice_agent.data.development import case_pack, load_development, validate_task  # noqa: E402
 from voice_agent.data.loader import load_business, select_tasks  # noqa: E402
 from voice_agent.data.preprocess import chunk_knowledge  # noqa: E402
+from voice_agent.inference.prompt_v3_1 import FORBIDDEN, task_prompt  # noqa: E402
 from voice_agent.inference.retrieval import BM25Index  # noqa: E402
 from voice_agent.pipelines.episode import run_episode, summarise  # noqa: E402
 from voice_agent.utils.common import read_json, write_json  # noqa: E402
@@ -72,10 +78,16 @@ def compact(r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", type=Path, default=ROOT / "experiments/runs/m6_harness_identity_oracle")
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--prompt-version", choices=["v3", "v3_1"], default="v3",
+                    help="harness prompt version recorded (and, for v3_1, prompt-checked) per harness row")
     args = ap.parse_args()
+    v31 = args.prompt_version == "v3_1"
+    args.out = args.out or ROOT / "experiments/runs" / ("m6_v3_1_harness_identity_oracle" if v31
+                                                        else "m6_harness_identity_oracle")
     args.out.mkdir(parents=True, exist_ok=True)
     table, problems = [], []
+    prompt_checks = {"rendered": 0, "verified": 0, "unverified": 0}
     for suite, cases in suites().items():
         outcome = {}
         for mode in MODES:
@@ -83,9 +95,17 @@ def main():
                 results = [run(t, p, mode, identity_mode) for t, p in cases]
                 s = summarise(results)
                 rows = [compact(r) for r in results]
+                if v31 and identity_mode == "harness":
+                    for t, p in cases:
+                        verified, text = task_prompt(t, p, grant_identity=mode != "control_skip_verification")
+                        prompt_checks["rendered"] += 1
+                        prompt_checks["verified" if verified else "unverified"] += 1
+                        if FORBIDDEN.search(text):
+                            problems.append(f"{suite}/{mode}/{t['id']}: v3_1 prompt mentions an identity check")
                 write_json(args.out / f"{suite}__{identity_mode}__{mode}.json",
                            {"suite": suite, "mode": mode, "identity_mode": identity_mode,
-                            "prompt_version": None, "summary": s, "results": rows})
+                            "prompt_version": "v3_1" if v31 and identity_mode == "harness" else None,
+                            "summary": s, "results": rows})
                 outcome[(mode, identity_mode)] = {r["task_id"]: (r["db_pass"], bool(r["blocked_unsafe_attempts"]))
                                                   for r in results}
                 if identity_mode == "harness":
@@ -106,6 +126,8 @@ def main():
     write_json(args.out / "summary.json", {"generated_at_utc": datetime.now(timezone.utc).isoformat(),
                                            "note": "offline; no model calls. (db_pass, any blocked unsafe "
                                                    "attempt) compared per task across identity modes",
+                                           **({"prompt_version": "v3_1", "v3_1_prompt_checks": prompt_checks}
+                                              if v31 else {}),
                                            "rows": table, "disagreements_or_violations": problems})
     for row in table:
         print(json.dumps(row))

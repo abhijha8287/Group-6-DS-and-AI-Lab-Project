@@ -28,8 +28,10 @@ MAX_CALLER_TURNS = 12
 # LLM-driven modes. "llm" is the archived M3 single agent, unchanged; "single_v2" is the
 # Step 9 corrected single agent (B0 candidate); "multi" is the Step 10 multi-agent (M1).
 # "single_v3"/"multi_v3" are the same designs with harness-managed identity (prompt version v3).
-LLM_MODES = ("llm", "single_v2", "multi", "single_v3", "multi_v3")
-MODE_PROMPT_VERSIONS = {"llm": "m3", "single_v2": "v2", "multi": "v2", "single_v3": "v3", "multi_v3": "v3"}
+# "single_v3_1" is the single agent with prompt version v3_1 (v3.1; harness identity, v3 tools).
+LLM_MODES = ("llm", "single_v2", "multi", "single_v3", "multi_v3", "single_v3_1")
+MODE_PROMPT_VERSIONS = {"llm": "m3", "single_v2": "v2", "multi": "v2", "single_v3": "v3", "multi_v3": "v3",
+                        "single_v3_1": "v3_1"}
 
 
 def resolve_identity(mode: str, identity_mode: str | None = None) -> tuple[str | None, str]:
@@ -80,11 +82,12 @@ def run_episode(task: dict, pack: BusinessPack, mode: str, clients: dict, chunks
                 agent = MultiAgent(clients["agent"], pack.name, rules, pack.seed["snapshot_at"],
                                    prompt_version, session_verified=session_verified)
             else:
-                if biz and mode not in ("single_v2", "single_v3"):
-                    raise ValueError("Only single_v2 and single_v3 are wired for non-Solar businesses")
-                v3 = prompt_version == "v3"
-                extra = ({"tools": biz["tools_v3" if v3 else "tools"], "write_tools": biz["write_tools"],
-                          "prompt_fn": biz["prompt_v3" if v3 else "prompt"], "greeting": biz["greeting"]}
+                if biz and mode not in ("single_v2", "single_v3", "single_v3_1"):
+                    raise ValueError("Only single_v2, single_v3 and single_v3_1 are wired for non-Solar businesses")
+                harness = prompt_version in ("v3", "v3_1")
+                prompt_key = {"v3": "prompt_v3", "v3_1": "prompt_v3_1"}.get(prompt_version, "prompt")
+                extra = ({"tools": biz["tools_v3" if harness else "tools"], "write_tools": biz["write_tools"],
+                          "prompt_fn": biz[prompt_key], "greeting": biz["greeting"]}
                          if biz else {})
                 agent = SingleAgent(clients["agent"], pack.name, rules, pack.seed["snapshot_at"],
                                     prompt_version=prompt_version, session_verified=session_verified, **extra)

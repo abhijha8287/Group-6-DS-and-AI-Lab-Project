@@ -12,6 +12,8 @@
 * ``prompt_version="v3"``: v2 with harness-managed identity (``identity_mode="harness"``):
   no verify_identity tool, no contact_id on writes, and one prompt line stating the
   session identity the harness verified before the call. m3/v2 keep agent-managed identity.
+* ``prompt_version="v3_1"``: v3's harness identity, guards and tools with the rewritten v3.1
+  instructions (``prompt_v3_1``).
 * ``OracleAgent(skip=...)``: negative controls that deliberately skip caller
   confirmation or identity verification, to prove the validation layer blocks
   unsafe writes and the evaluator reports the failure.
@@ -118,11 +120,14 @@ How to work:
 {rule_text}"""
 
 
-PROMPTS = {"m3": system_prompt, "v2": system_prompt_v2, "v3": system_prompt_v3}
+from voice_agent.inference.prompt_v3_1 import system_prompt_v3_1_solar  # noqa: E402
+
+PROMPTS = {"m3": system_prompt, "v2": system_prompt_v2, "v3": system_prompt_v3, "v3_1": system_prompt_v3_1_solar}
 # Identity handling is fixed by the prompt version: m3/v2 are the archived agent-managed designs,
-# v3 is harness-managed (see crm.IDENTITY_MODES).
-IDENTITY_MODE_BY_VERSION = {"m3": "agent", "v2": "agent", "v3": "harness"}
-AGENT_NAMES = {"v2": "single_agent_v2", "v3": "single_agent_v3"}
+# v3 and v3_1 ("v3.1", same tools and identity protocol, rewritten instructions) are harness-managed
+# (see crm.IDENTITY_MODES).
+IDENTITY_MODE_BY_VERSION = {"m3": "agent", "v2": "agent", "v3": "harness", "v3_1": "harness"}
+AGENT_NAMES = {"v2": "single_agent_v2", "v3": "single_agent_v3", "v3_1": "single_agent_v3_1"}
 
 
 def identity_mode_for(prompt_version: str, identity_mode: str | None = None) -> str:

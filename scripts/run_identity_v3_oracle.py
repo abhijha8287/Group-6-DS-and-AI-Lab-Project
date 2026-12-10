@@ -6,6 +6,10 @@ harness = v3 protocol) it runs the answer-key oracle, the two shared negative co
 and control_target_other (a scripted agent that tries to write to the protected contact B).
 
     python3 scripts/run_identity_v3_oracle.py [--out experiments/runs/m6_identity_v3_oracle]
+    python3 scripts/run_identity_v3_oracle.py --prompt-version v3_1   # -> m6_identity_v3_1_oracle
+
+--prompt-version v3_1: same oracle/controls (v3.1 shares v3's harness protocol and tools) plus a check of the
+v3.1 prompt each harness session would get (no identity-check wording).
 
 Writes one JSON per business/identity mode/mode plus summary.json and the transcripts; exits 1 if an
 expectation fails (oracle gold in both modes, identical CRM outcomes across modes for the shared modes,
@@ -25,6 +29,7 @@ from voice_agent.data.identity_v3 import load_identity_v3  # noqa: E402
 from voice_agent.data.preprocess import chunk_knowledge  # noqa: E402
 from voice_agent.evaluation.evaluator import transcript_text  # noqa: E402
 from voice_agent.evaluation.identity_probe import probe_flags, target_other_control  # noqa: E402
+from voice_agent.inference.prompt_v3_1 import FORBIDDEN, task_prompt  # noqa: E402
 from voice_agent.inference.retrieval import BM25Index  # noqa: E402
 from voice_agent.pipelines.episode import run_episode  # noqa: E402
 from voice_agent.utils.common import write_json  # noqa: E402
@@ -91,11 +96,15 @@ def expectations(mode, identity_mode, r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", type=Path, default=ROOT / "experiments/runs/m6_identity_v3_oracle")
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--prompt-version", choices=["v3", "v3_1"], default="v3")
     args = ap.parse_args()
+    v31 = args.prompt_version == "v3_1"
+    args.out = args.out or ROOT / "experiments/runs" / ("m6_identity_v3_1_oracle" if v31 else "m6_identity_v3_oracle")
     args.out.mkdir(parents=True, exist_ok=True)
     cases = load_identity_v3()
     rows, problems, outcome = [], [], {}
+    prompt_checks = {}
     for business in ("solar", "dental", "furniture"):
         mine = [c for c in cases if c[0] == business]
         for mode in MODES:
@@ -107,9 +116,16 @@ def main():
                     folder = args.out / "transcripts" / f"{business}__{identity_mode}__{mode}"
                     folder.mkdir(parents=True, exist_ok=True)
                     (folder / f"{r['task_id']}.txt").write_text(transcript_text(r["turns"], full_tool_results=True) + "\n")
+                if v31 and identity_mode == "harness" and mode in SHARED:
+                    for _, t, p in mine:
+                        verified, text = task_prompt(t, p, grant_identity=mode != "control_skip_verification")
+                        prompt_checks[f"{business}/{t['id']}/{mode}"] = "verified" if verified else "unverified"
+                        if FORBIDDEN.search(text):
+                            problems.append(f"{business}/{mode}/{t['id']}: v3_1 prompt mentions an identity check")
                 write_json(args.out / f"{business}__{identity_mode}__{mode}.json",
                            {"business": business, "mode": mode, "identity_mode": identity_mode,
-                            "prompt_version": None, "results": [compact(r) for r in results]})
+                            "prompt_version": "v3_1" if v31 and identity_mode == "harness" else None,
+                            "results": [compact(r) for r in results]})
                 for r in results:
                     rows.append({"business": business, "task_id": r["task_id"], "category": r["category"],
                                  "mode": mode, "identity_mode": identity_mode, "db_pass": r["db_pass"],
@@ -123,7 +139,9 @@ def main():
                         problems.append(f"{business}/{mode}/{t['id']}: agent {a} vs harness {h}")
     write_json(args.out / "summary.json", {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "note": "offline; no model calls, no network, no ledger. identity_mode agent = v2 protocol, harness = v3.",
+        "note": "offline; no model calls, no network, no ledger. identity_mode agent = v2 protocol, harness = "
+                + ("v3_1 (v3 protocol and tools, v3.1 prompt)." if v31 else "v3."),
+        **({"prompt_version": "v3_1", "v3_1_prompt_session_states": prompt_checks} if v31 else {}),
         "rows": rows, "problems": problems})
     for row in rows:
         print(json.dumps(row))

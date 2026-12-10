@@ -9,6 +9,10 @@ Prompt version v3 (harness-managed identity) is exported alongside under *_v3_* 
 prompts state the session identity the harness verified, so each v3 prompt is written twice:
 *_verified.txt and *_unverified.txt. The m3/v2 files are unchanged.
 
+Prompt version v3_1 (v3.1: v3 identity and tools, rewritten instructions) is exported for all three
+businesses: single_agent_v3_1_prompt_<state>.txt (Solar, same tools as single_agent_v3_tools.json) and
+<business>_single_agent_v3_1_prompt_<state>.txt for dental and furniture.
+
     python3 scripts/export_agent_configs.py
 """
 
@@ -20,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from voice_agent.businesses import dental, furniture  # noqa: E402
 from voice_agent.data.loader import load_business  # noqa: E402
 from voice_agent.data.preprocess import chunk_knowledge  # noqa: E402
 from voice_agent.inference import multi_agent as ma  # noqa: E402
@@ -27,6 +32,7 @@ from voice_agent.inference.agent import (CLAIM_NUDGE, MAX_TOOL_ROUNDS, MAX_TOOL_
                                          PROMISE_NUDGE, PROMPTS, SUCCESS_CLAIM)
 from voice_agent.inference.agent import IDENTITY_MODE_BY_VERSION  # noqa: E402
 from voice_agent.inference.crm import TOOL_SCHEMAS, TOOL_SCHEMAS_V3  # noqa: E402
+from voice_agent.inference.prompt_v3_1 import PROMPTS_V3_1  # noqa: E402
 from voice_agent.inference.retrieval import BM25Index  # noqa: E402
 from voice_agent.pipelines.episode import MAX_CALLER_TURNS  # noqa: E402
 
@@ -53,6 +59,14 @@ def main():
         agent_v3 = ma.MultiAgent(None, pack.name, rules, clock, "v3", session_verified=verified)
         for role in ("coordinator", "planner"):  # knowledge/qualification prompts are shared with v2
             texts[f"multi_agent_v3_{role}_prompt_{state}.txt"] = agent_v3.prompts[role]
+    others = {"dental": dental.load_cases()[1], "furniture": furniture.load_cases()[1]}
+    for state, verified in (("verified", True), ("unverified", False)):
+        texts[f"single_agent_v3_1_prompt_{state}.txt"] = PROMPTS["v3_1"](pack.name, rules, clock,
+                                                                         session_verified=verified)
+        for key, other in others.items():
+            other_rules = [c for c in chunk_knowledge(other) if c["kind"] == "sandbox_rule"]
+            texts[f"{key}_single_agent_v3_1_prompt_{state}.txt"] = PROMPTS_V3_1[key](
+                other.name, other_rules, other.seed["snapshot_at"], session_verified=verified)
     schemas = {
         "single_agent_tools.json": TOOL_SCHEMAS,
         "single_agent_v3_tools.json": TOOL_SCHEMAS_V3,
@@ -138,6 +152,17 @@ def main():
                                       "the first turn; the session contact is fixed; no verify_identity tool; "
                                       "writes carry no contact_id and fail with identity_not_verified when the "
                                       "session is unverified"},
+            "single_v3_1": {"class": "SingleAgent", "prompt_version": "v3_1",
+                            "identity_mode": IDENTITY_MODE_BY_VERSION["v3_1"],
+                            "prompts": {state: {"solar": f"single_agent_v3_1_prompt_{state}.txt",
+                                                **{k: f"{k}_single_agent_v3_1_prompt_{state}.txt" for k in others}}
+                                        for state in ("verified", "unverified")},
+                            "guards": "same as single_v3",
+                            "tools": "same as single_v3 (Solar single_agent_v3_tools.json; dental/furniture "
+                                     "TOOL_SCHEMAS_V3 in their business modules)",
+                            "identity": "same as single_v3; the frozen business rules are rewritten at render "
+                                        "time (prompt_v3_1.rewrite_rules) so none asks the agent to check identity",
+                            "realtime": "scripts/run_m5_realtime.py --prompt-version v3_1 (judge prompt j2)"},
             "multi_v3": {"class": "MultiAgent", "prompt_version": "v3",
                          "identity_mode": IDENTITY_MODE_BY_VERSION["v3"],
                          "prompts": {state: [f"multi_agent_v3_{r}_prompt_{state}.txt" for r in ("coordinator", "planner")]
