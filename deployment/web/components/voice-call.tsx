@@ -10,7 +10,9 @@ import { callPhase, shouldConnect } from '../lib/call-lifecycle';
 type Connection = { token: string; serverUrl: string; roomName: string };
 type Finished = { id: string; startedAt: string; seconds: number; result: string };
 
-export default function VoiceCall({ connection, onFinished }: { connection: Connection; onFinished: (record: Finished) => void }) {
+type Attributes = Record<string, string>;
+
+export default function VoiceCall({ connection, onFinished, onAgentAttributes }: { connection: Connection; onFinished: (record: Finished) => void; onAgentAttributes?: (attributes: Attributes) => void }) {
   const startedAt = useRef(Date.now());
   const finished = useRef(false);
   const callback = useRef(onFinished);
@@ -55,7 +57,7 @@ export default function VoiceCall({ connection, onFinished }: { connection: Conn
     <LiveKitRoom token={connection.token} serverUrl={connection.serverUrl} connect={shouldConnect(phase)} audio={shouldConnect(phase)} video={false}
       onConnected={onConnected} onDisconnected={onDisconnected} onError={onError}
       onMediaDeviceFailure={onMediaDeviceFailure}>
-      <CallContents ending={ending} muted={muted} setMuted={setMuted} finish={finish} />
+      <CallContents ending={ending} muted={muted} setMuted={setMuted} finish={finish} onAgentAttributes={onAgentAttributes} />
       <RoomAudioRenderer />
       <StartAudio label="Enable speaker audio" />
     </LiveKitRoom>
@@ -63,10 +65,14 @@ export default function VoiceCall({ connection, onFinished }: { connection: Conn
   </div>;
 }
 
-function CallContents({ ending, muted, setMuted, finish }: { ending: boolean; muted: boolean; setMuted: (muted: boolean) => void; finish: (reason: string) => Promise<void> }) {
+function CallContents({ ending, muted, setMuted, finish, onAgentAttributes }: { ending: boolean; muted: boolean; setMuted: (muted: boolean) => void; finish: (reason: string) => Promise<void>; onAgentAttributes?: (attributes: Attributes) => void }) {
   const room = useRoomContext();
   const connectionState = useConnectionState();
-  const { state, audioTrack, agent } = useVoiceAssistant();
+  const { state, audioTrack, agent, agentAttributes } = useVoiceAssistant();
+  const attributesRef = useRef(onAgentAttributes);
+  attributesRef.current = onAgentAttributes;
+  // The evaluated worker publishes the records it wrote as agent participant attributes (nothing persists).
+  useEffect(() => { if (agentAttributes) attributesRef.current?.(agentAttributes); }, [agentAttributes]);
   const transcriptions = useTranscriptions();
   const [seconds, setSeconds] = useState(0);
   const [workerMissing, setWorkerMissing] = useState(false);
