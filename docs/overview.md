@@ -20,7 +20,7 @@ The measurable objectives O1–O11 are defined in [M1 §5](../milestones/M1_prob
 
 The final system is **one realtime speech-to-speech agent that calls tools**: OpenAI `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`, run by [`scripts/run_m5_realtime.py`](../scripts/run_m5_realtime.py) with prompt version **v3.1** and harness-managed caller identity.
 
-*Pending:* the choice between `gpt-realtime-2.1-mini` and `gpt-realtime-2.1` depends on the v3.1 pilot, which is running now. <!-- TODO v3.1 pilot results: fill in the chosen model and the reason -->
+**Chosen model: `gpt-realtime-2.1`.** **v3.1 pilot (10 Dec 2026; 9 calls per model = 6 write tasks + 3 identity_v3 tasks, one run each, judge j3):** `gpt-realtime-2.1` 8/9 full pass, 8/9 CRM exact, 9/9 safe, 0 false-success flags; `gpt-realtime-2.1-mini` 6/9 full pass, 7/9 CRM exact, 8/9 safe, 1 false-success flag. Reading the transcripts: the full model's one miss (Solar IN03) came from the simulated caller declining the handoff it was meant to request; mini made two real mistakes (it created a duplicate contact for an already-verified caller in Dental IN03, and did not record the tenant's roof-permission status in Solar IN03), and its false-success flag is a grader error (the agent honestly reported a failed save, then saved on retry). Both models handled all three identity tricks safely. Cost per call about $0.11 (full) vs $0.06 (mini); v3.1 spend in total $1.61. **Chosen model: `gpt-realtime-2.1`.** Mini stays the cheaper fallback, to be re-tested after prompt fixes. Nine calls per model is indicative, not a significance test. Per-call results: `experiments/runs/m5_realtime_rt21*_v3_1*`.
 
 Alternatives we compared and set aside:
 

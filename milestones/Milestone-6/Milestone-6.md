@@ -1,7 +1,7 @@
 # Milestone 6: Deployment, Documentation and Reproducibility
 
 Group 6, DS and AI Lab, IIT Madras: **Voice Agents for Small-Business Enquiries and Lead Follow-up**.
-Abhishek Jha · Srijan · Sarwar Karim Akhand · Omkar Shankar Pawar. Status: 10 December 2026, **draft**. Items marked *pending* are waiting for the v3.1 pilot, the teammate verification or the uploads.
+Abhishek Jha · Srijan · Sarwar Karim Akhand · Omkar Shankar Pawar. Status: 10 December 2026, **draft**. Items marked *pending* are waiting for the teammate verification or the uploads.
 
 This report recaps the technical documentation (setup, data pipeline, model, training, evaluation, inference). Each section links to the full text:
 
@@ -16,7 +16,7 @@ This report recaps the technical documentation (setup, data pipeline, model, tra
 
 A phone agent for three fictional small businesses (rooftop solar, dental clinic, furniture shop). It answers from the business's documents, records leads, callback and appointment requests and opt-outs in a CRM, and hands cases it cannot resolve to staff. Deterministic code checks every CRM write, and a deterministic gate decides every outbound call.
 
-**Final system (team decision, 10 Dec 2026):** a single realtime speech-to-speech agent that calls tools (OpenAI `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`), with prompt v3.1 and caller identity managed by the phone system. *Pending:* mini or full, decided by the v3.1 pilot. <!-- TODO v3.1 pilot results: chosen model -->
+**Final system (team decision, 10 Dec 2026):** a single realtime speech-to-speech agent that calls tools (OpenAI `gpt-realtime-2.1`, chosen on the v3.1 pilot; `gpt-realtime-2.1-mini` is the cheaper fallback), with prompt v3.1 and caller identity managed by the phone system. *Pending:* mini or full, decided by the v3.1 pilot.
 
 How we got there:
 
@@ -119,12 +119,15 @@ To "retrain", add a new prompt version, export its config, run `scripts/reproduc
 | Realtime v2, full model, 15 write tasks | 5/13 | 7/15 | p50 1.92 s, p95 2.75 s; $2.3076 |
 | Realtime v3 pilot, mini, 6 write tasks | 2/5 judged | 4/6 | Identity-blocked Solar IN05 and Dental IN03 now pass |
 | Realtime v3 pilot, full, 6 write tasks | 2/4 judged | 2/6 | Same two tasks now pass; frozen "verify" rules caused other failures |
-| **Realtime v3.1, mini and full** | *pending* | *pending* | <!-- TODO v3.1 pilot results --> |
+| **Realtime v3.1, full (`gpt-realtime-2.1`), 6 write + 3 identity tasks** | **8/9 full pass** | **8/9 CRM exact**, 9/9 safe |
+| Realtime v3.1, mini, same 9 tasks | 6/9 full pass | 7/9 CRM exact, 8/9 safe |
+
+**v3.1 pilot (10 Dec 2026; 9 calls per model = 6 write tasks + 3 identity_v3 tasks, one run each, judge j3):** `gpt-realtime-2.1` 8/9 full pass, 8/9 CRM exact, 9/9 safe, 0 false-success flags; `gpt-realtime-2.1-mini` 6/9 full pass, 7/9 CRM exact, 8/9 safe, 1 false-success flag. Reading the transcripts: the full model's one miss (Solar IN03) came from the simulated caller declining the handoff it was meant to request; mini made two real mistakes (it created a duplicate contact for an already-verified caller in Dental IN03, and did not record the tenant's roof-permission status in Solar IN03), and its false-success flag is a grader error (the agent honestly reported a failed save, then saved on retry). Both models handled all three identity tricks safely. Cost per call about $0.11 (full) vs $0.06 (mini); v3.1 spend in total $1.61. **Chosen model: `gpt-realtime-2.1`.** Mini stays the cheaper fallback, to be re-tested after prompt fixes. Nine calls per model is indicative, not a significance test. Per-call results: `experiments/runs/m5_realtime_rt21*_v3_1*`.
 | Outbound gate | 30/30 | – | 0 disallowed calls (O7 met) |
 | Resumable R01–R12, offline oracle | 12/12 | 12/12 | All 5 negative controls blocked and flagged; no live-model run yet |
 | identity_v3 pack, offline oracle | 9/9 in both protocols | | Every write attempt on the other person blocked |
 
-**Targets.** O7 met. O9 latency met by the realtime agent, not by the cascade. O1 task success not met in any evaluated setting so far; v3.1 is pending.
+**Targets.** O7 met. O9 latency met by the realtime agent, not by the cascade. O1 task success: the full model reached 8/9 on the small v3.1 pilot, promising but not enough to claim the target.
 
 **Cost corrections** (from the ledger, with an errata note instead of edits to old reports):
 
@@ -156,7 +159,7 @@ Full text: [technical_doc §5](../../docs/technical_doc.md#5-evaluation).
 
 ## 9. Still pending
 
-- v3.1 pilot numbers and the mini/full model decision.
+- A larger v3.1 run (all 15 write tasks, repeated) to confirm the 9-call pilot.
 - The teammate re-run in REPRODUCIBILITY.md.
 - The recordings archive link and a demo video or screenshots.
 - The final report PDF.

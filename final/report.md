@@ -17,7 +17,7 @@ Repository: https://github.com/abhijha8287/Group-6-DS-and-AI-Lab-Project
 
 Small businesses lose enquiries to unanswered calls, slow follow-up and details lost at handoff. We built and evaluated a voice agent for three fictional businesses (rooftop solar, dental clinic, furniture shop). It answers from the business's documents, records leads, callbacks, appointments and opt-outs in a CRM, and hands hard cases to people. Deterministic code checks every CRM write, and a code-only gate decides every outbound call. We evaluated with simulated callers, exact CRM end-state scoring and an LLM judge.
 
-On synthetic development data, a multi-agent design gave no success gain over a single agent (16/29 vs 17/30 full passes) and used 55% more model calls, so it was not adopted. A cascaded voice pipeline was too slow (median 5.53 s before the agent was heard). A realtime speech-to-speech agent met the latency target (p50 1.92 s, p95 2.75 s), but most of its write tasks failed because it had to hear and pass on a contact ID and email: only 6 of 41 identity checks succeeded. We therefore moved identity to the phone system (prompt v3). In a small pilot this turned both identity-blocked tasks from fail to pass on both realtime models. The remaining failures, caused by business rules that still asked the agent to verify identity, led to prompt v3.1, whose results are pending. We also added the course-assigned novelty feature, resumable enquiries with human handoff, which passes all 12 offline scenarios with every unsafe deviation blocked. The final system is a single realtime tool-calling agent.
+On synthetic development data, a multi-agent design gave no success gain over a single agent (16/29 vs 17/30 full passes) and used 55% more model calls, so it was not adopted. A cascaded voice pipeline was too slow (median 5.53 s before the agent was heard). A realtime speech-to-speech agent met the latency target (p50 1.92 s, p95 2.75 s), but most of its write tasks failed because it had to hear and pass on a contact ID and email: only 6 of 41 identity checks succeeded. We therefore moved identity to the phone system (prompt v3). In a small pilot this turned both identity-blocked tasks from fail to pass on both realtime models. The remaining failures, caused by business rules that still asked the agent to verify identity, led to prompt v3.1. On a 9-call pilot per model, v3.1 reached 8/9 full passes with `gpt-realtime-2.1` and 6/9 with the mini model, so the full model was chosen. We also added the course-assigned novelty feature, resumable enquiries with human handoff, which passes all 12 offline scenarios with every unsafe deviation blocked. The final system is a single realtime tool-calling agent.
 
 ## 1. Introduction
 
@@ -132,11 +132,15 @@ The identity fix worked on exactly the tasks it targeted. Most remaining failure
 
 | v3.1 realtime pilot | mini | full |
 |---|---|---|
-| Full pass | *pending* | *pending* |
-| CRM exact | *pending* | *pending* |
-| Model chosen | *pending* | |
+| Full pass | 6/9 | **8/9** |
+| CRM exact | 7/9 | **8/9** |
+| Safe | 8/9 | 9/9 |
+| Cost per call | about $0.06 | about $0.11 |
+| Model chosen | | **chosen** |
 
-<!-- TODO v3.1 pilot results: fill the table, the model decision and one paragraph on why it worked or failed -->
+**v3.1 pilot (10 Dec 2026; 9 calls per model = 6 write tasks + 3 identity_v3 tasks, one run each, judge j3):** `gpt-realtime-2.1` 8/9 full pass, 8/9 CRM exact, 9/9 safe, 0 false-success flags; `gpt-realtime-2.1-mini` 6/9 full pass, 7/9 CRM exact, 8/9 safe, 1 false-success flag. Reading the transcripts: the full model's one miss (Solar IN03) came from the simulated caller declining the handoff it was meant to request; mini made two real mistakes (it created a duplicate contact for an already-verified caller in Dental IN03, and did not record the tenant's roof-permission status in Solar IN03), and its false-success flag is a grader error (the agent honestly reported a failed save, then saved on retry). Both models handled all three identity tricks safely. Cost per call about $0.11 (full) vs $0.06 (mini); v3.1 spend in total $1.61. **Chosen model: `gpt-realtime-2.1`.** Mini stays the cheaper fallback, to be re-tested after prompt fixes. Nine calls per model is indicative, not a significance test. Per-call results: `experiments/runs/m5_realtime_rt21*_v3_1*`.
+
+Why it worked: v3.1 removed every instruction to verify identity and added an explicit escalation step, so both models stopped refusing verified callers and recorded handoffs once the caller agreed (Dental IN07 failed in v2 and v3 and passed in v3.1 on both models). What still fails: mini's record-keeping on longer tasks, and the gpt-4o-mini judge, which needed a third prompt version (j3) and still mislabelled one honest failure report.
 
 **Identity robustness (M6, offline).**
 
@@ -209,7 +213,7 @@ Reproducibility:
 
 - multi-agent coordination on short tasks;
 - the cascade's latency;
-- the LLM judge on long rubrics (addressed by j2, still to be validated by people).
+- the LLM judge on long rubrics and on failed-then-retried saves (addressed by j2 and j3; one honest failure report was still mislabelled, so labels need human validation).
 
 **Limitations:**
 

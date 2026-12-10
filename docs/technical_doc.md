@@ -52,7 +52,7 @@ No model is trained. The "model" is a hosted LLM plus a versioned prompt, tool s
 
 | Role | Model | Notes |
 |---|---|---|
-| **Final agent** (speech-to-speech) | `gpt-realtime-2.1-mini` or `gpt-realtime-2.1` | Choice pending the v3.1 pilot <!-- TODO v3.1 pilot results: chosen model --> |
+| **Final agent** (speech-to-speech) | `gpt-realtime-2.1` (mini as fallback) | Chosen on the v3.1 pilot: 8/9 vs 6/9 full pass |
 | Text agent (demo, API, text evaluations) | `gpt-4o-mini-2024-07-18` (also tried `gpt-4.1-mini-2025-04-14`, local `qwen3:8b`) | `single_v2` / `single_v3`; `multi` / `multi_v3` |
 | Simulated caller and judge | `gpt-4o-mini-2024-07-18` | Judge prompt j1 (archived runs), j2 (v3.1 runs only) |
 | Caller speech in realtime runs | `gpt-4o-mini-tts` | G.711 µ-law 8 kHz phone audio |
@@ -143,7 +143,8 @@ A judge verdict that is incomplete counts as an error. It is not counted as a pa
 | Realtime v2, mini, 30 pilot calls | 12/26 | write 3/15 | 19/26 | 7 | M5 |
 | **Realtime v3 pilot, 6 write tasks, mini** | 2/5 judged | 4/6 | – | – | M6, below |
 | **Realtime v3 pilot, 6 write tasks, full** | 2/4 judged | 2/6 | – | – | M6, below |
-| **Realtime v3.1, mini / full** | *pending* | *pending* | *pending* | *pending* | <!-- TODO v3.1 pilot results --> v3.1 pilot running |
+| **Realtime v3.1, full, 6 write + 3 identity tasks** | **8/9** | **8/9** | 9/9 | 0 | M6, below |
+| Realtime v3.1, mini, same 9 tasks | 6/9 | 7/9 | 8/9 | 1 (grader error) | M6, below |
 
 Other results:
 

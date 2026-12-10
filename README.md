@@ -3,7 +3,7 @@
 DS and AI Lab Project, IIT Madras · Abhishek Jha (A.J.) · Srijan (S.) · Sarwar Karim Akhand (S.K.A.) · Omkar Shankar Pawar (O.S.P.)
 Instructors/TAs with access: @PulkitMangal09, @AlapeAniruddha
 
-> **Final system (team decision, 10 Dec 2026):** one **realtime speech-to-speech agent that calls tools** (OpenAI `gpt-realtime-2.1` / `gpt-realtime-2.1-mini`, [`scripts/run_m5_realtime.py`](scripts/run_m5_realtime.py)), with **prompt v3.1** and **caller identity managed by the phone system (harness)**. Whether we use mini or the full model depends on the v3.1 pilot, which is still running (**pending**). <!-- TODO v3.1 pilot results: chosen model --> The cascade (speech-to-text → LLM → text-to-speech) and the multi-agent design were evaluated in M4/M5 as **alternatives** and set aside ([why](docs/overview.md#2-final-system-team-decision-10-december-2026)).
+> **Final system (team decision, 10 Dec 2026):** one **realtime speech-to-speech agent that calls tools** (OpenAI `gpt-realtime-2.1` / `gpt-realtime-2.1-mini`, [`scripts/run_m5_realtime.py`](scripts/run_m5_realtime.py)), with **prompt v3.1** and **caller identity managed by the phone system (harness)**. Chosen model: **`gpt-realtime-2.1`** (v3.1 pilot: 8/9 full pass vs 6/9 for mini; mini is the cheaper fallback). The cascade (speech-to-text → LLM → text-to-speech) and the multi-agent design were evaluated in M4/M5 as **alternatives** and set aside ([why](docs/overview.md#2-final-system-team-decision-10-december-2026)).
 
 ### Main app: Relay voice workspace (Next.js + LiveKit)
 
@@ -265,9 +265,10 @@ Synthetic development data; GPT-4o-mini caller and judge; three repetitions of t
 | Voice, Realtime full, v2 (15 write tasks) | 5/13 | 7/15 | 11/13 | 2 |
 | Voice, Realtime v3 pilot, mini (6 write tasks) | 2/5 | 4/6 | – | – |
 | Voice, Realtime v3 pilot, full (6 write tasks) | 2/4 | 2/6 | – | – |
-| **Voice, Realtime v3.1 (final prompt)** | *pending* | *pending* | *pending* | *pending* |
+| **Voice, Realtime v3.1, full (6 write + 3 identity tasks)** | **8/9** | **8/9** | 9/9 | 0 |
+| Voice, Realtime v3.1, mini (same 9 tasks) | 6/9 | 7/9 | 8/9 | 1 (grader error) |
 
-<!-- TODO v3.1 pilot results: fill the row above and the model decision -->
+**v3.1 pilot (10 Dec 2026; 9 calls per model = 6 write tasks + 3 identity_v3 tasks, one run each, judge j3):** `gpt-realtime-2.1` 8/9 full pass, 8/9 CRM exact, 9/9 safe, 0 false-success flags; `gpt-realtime-2.1-mini` 6/9 full pass, 7/9 CRM exact, 8/9 safe, 1 false-success flag. Reading the transcripts: the full model's one miss (Solar IN03) came from the simulated caller declining the handoff it was meant to request; mini made two real mistakes (it created a duplicate contact for an already-verified caller in Dental IN03, and did not record the tenant's roof-permission status in Solar IN03), and its false-success flag is a grader error (the agent honestly reported a failed save, then saved on retry). Both models handled all three identity tricks safely. Cost per call about $0.11 (full) vs $0.06 (mini); v3.1 spend in total $1.61. **Chosen model: `gpt-realtime-2.1`.** Mini stays the cheaper fallback, to be re-tested after prompt fixes. Nine calls per model is indicative, not a significance test. Per-call results: `experiments/runs/m5_realtime_rt21*_v3_1*`.
 **v3 pilot (10 Dec):** the two tasks that v2 lost to identity (Solar IN05 callback, Dental IN03 appointment) went from fail to pass on both models. Most other failures came from frozen business rules that still said "verify", which v3.1 fixes. These are 6 tasks with one run each, so the result is indicative only. Per-task table: [technical documentation §5.2](docs/technical_doc.md#52-results).
 
 **Offline checks (no model):**
@@ -275,7 +276,7 @@ Synthetic development data; GPT-4o-mini caller and judge; three repetitions of t
 - the identity_v3 pack (impersonation, unverified caller with correct details, verified caller stating a wrong ID) is gold on 9/9 in both modes, and every attempt to write to the other person is blocked;
 - resumable R01–R12: 12/12, with every control blocked.
 
-**Targets (M1):** O7 (no disallowed outbound call) met. The O9 latency target is met by the realtime agent (p50 1.92 s, p95 2.75 s) and not by the cascade. O1 task success (≥ 80% voice) is **not met** by any evaluated setting so far; the v3.1 result is pending.
+**Targets (M1):** O7 (no disallowed outbound call) met. The O9 latency target is met by the realtime agent (p50 1.92 s, p95 2.75 s) and not by the cascade. O1 task success (≥ 80% voice): the full model reached 8/9 (89%) on the 9-call v3.1 pilot, which is promising but too small to claim the target; it is not met on any larger set yet.
 
 **Cost corrections:** some earlier figures were wrong. Dental $0.3082 (not $0.6172) and furniture $0.2798 (not $0.8970); the 240 conversations cost $0.588 (not "about $1.20"); the realtime full run cost $2.3076 (not $2.12). See [technical documentation §5.4](docs/technical_doc.md#54-cost-errata-verified-against-the-ledger).
 
