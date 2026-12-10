@@ -62,3 +62,30 @@ class PromptV32(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(RT is None, "needs the voice venv (audioop, aiohttp)")
+class PromptV33(PromptV32):
+    """v3_3: if-then rules and short pattern examples; same tools as v3_2."""
+
+    def test_verified_sessions_have_no_new_enquiry_path(self):
+        for business, task, verified, names, prompt in self.setups("v3_3"):
+            self.assertIsNone(FORBIDDEN.search(prompt), task["id"])
+            for section in ("# Caller", "# What to do", "# Example", "Example (pattern only", "# Business rules"):
+                self.assertIn(section, prompt)
+            self.assertGreaterEqual(prompt.count(" → "), 8)
+            if verified:
+                self.assertNotIn("find_lead", names)
+                self.assertNotIn("create_lead", names)
+                self.assertNotIn("create_lead", prompt)
+            else:
+                self.assertIn("create_lead", names)
+
+    def test_examples_are_not_evaluation_tasks(self):
+        from voice_agent.inference.prompt_v3_3 import _EXAMPLE_UNVERIFIED, _EXAMPLES_VERIFIED
+        examples = " ".join(_EXAMPLES_VERIFIED.values()) + _EXAMPLE_UNVERIFIED
+        for word in ("landlord", "tenant", "Kiran", "Asha", "Ira", "budget", "callback", "opt"):
+            self.assertNotIn(word, examples)
+
+    def test_runner_wiring(self):
+        self.assertEqual(RT["JUDGE_VERSION"]["v3_3"], "j3")
