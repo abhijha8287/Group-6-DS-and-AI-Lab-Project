@@ -195,14 +195,21 @@ class Realtime:
         self.reader = asyncio.create_task(self._read())
 
     async def _read(self):
-        async for msg in self.ws:
-            if msg.type.name != "TEXT":
-                break
-            event = json.loads(msg.data)
-            slim = {k: v for k, v in event.items() if k not in ("delta", "audio")}
-            self.log.append({"t": time.time(), **slim})
-            await self.events.put(event)
-        await self.events.put({"type": "_closed"})
+        why = {"message_type": None}
+        try:
+            async for msg in self.ws:
+                if msg.type.name != "TEXT":
+                    why = {"message_type": msg.type.name, "data": str(msg.data)[:300], "extra": str(msg.extra)[:300]}
+                    break
+                event = json.loads(msg.data)
+                slim = {k: v for k, v in event.items() if k not in ("delta", "audio")}
+                self.log.append({"t": time.time(), **slim})
+                await self.events.put(event)
+        except Exception as err:  # record why the socket ended instead of a bare "error: None"
+            why = {"exception": f"{type(err).__name__}: {err}"[:300]}
+        why.update(close_code=self.ws.close_code, ws_exception=str(self.ws.exception())[:300] or None)
+        self.log.append({"t": time.time(), "type": "_closed", "error": why})
+        await self.events.put({"type": "_closed", "error": why})
 
     async def send(self, event):
         await self.ws.send_str(json.dumps(event))
@@ -261,7 +268,7 @@ async def conversation(http, key, model, business, task, pack, folder, rec):
     write_tools = biz["write_tools"] if biz else WRITE_TOOLS
     caller = LLMCaller(make_client("SIMULATOR", budget=eval_ledger), views["simulator"]["caller"],
                        biz["caller_business"] if biz else "solar business")
-    guard = ProvenanceGuard(canonical_ids=RUN["canonical_ids"])
+    guard = ProvenanceGuard(canonical_ids=RUN["canonical_ids"], spelled_emails=version == "v3_1")
     turns, issues, audio_log, usage_log = [{"type": "agent", "text": greeting}], [], [], []
     status, started = "completed", time.perf_counter()
     whole = bytearray()  # full call recording, sequential turns, 8 kHz mu-law

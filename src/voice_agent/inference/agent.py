@@ -171,8 +171,12 @@ class ProvenanceGuard:
     tool result of this call. It never grants anything; it only refuses.
     """
 
-    def __init__(self, canonical_ids: bool = False):
+    def __init__(self, canonical_ids: bool = False, spelled_emails: bool = False):
         self.seen: list[str] = []
+        # Opt-in (v3_1 Realtime, 10 Dec 2026): accept an email the caller spelled out ("k-i-r-a-n dot b at
+        # e-x-a-m-p-l-e dot i-n-v-a-l-i-d") when its letters and digits appear in that order in a caller
+        # message. Default off, so earlier runs keep their exact behaviour.
+        self.spelled_emails = spelled_emails
         # Opt-in (M5 feedback ablation, 6 Dec 2026): rewrite spoken contact-ID formats such as
         # "C003", "CO3" or "C-0-1" to the CRM's canonical "C03" before any check. Default off, so
         # every earlier run keeps its exact behaviour.
@@ -201,9 +205,22 @@ class ProvenanceGuard:
             value = args.get(key)
             if isinstance(value, str) and value.strip():
                 needle = value.strip().lower()
-                if not any(needle in text for text in self.seen):
+                if not any(needle in text for text in self.seen) and not (
+                        key == "email" and self.spelled_emails and spelled_match(needle, self.seen)):
                     return key
         return None
+
+
+SPOKEN_SEPARATORS = re.compile(r"\b(dot|at|underscore|dash|hyphen|period)\b")
+
+
+def spelled_match(email: str, texts: list[str]) -> bool:
+    """True if the email's letters and digits appear, in order and adjacent, in one spoken text once
+    separator words and punctuation are removed. Used only when ProvenanceGuard(spelled_emails=True)."""
+    skeleton = re.sub(r"[^a-z0-9]", "", email)
+    if len(skeleton) < 6:
+        return False
+    return any(skeleton in re.sub(r"[^a-z0-9]", "", SPOKEN_SEPARATORS.sub(" ", text)) for text in texts)
 
 
 CONTACT_ID_FORM = re.compile(r"C[0-9O]+")
