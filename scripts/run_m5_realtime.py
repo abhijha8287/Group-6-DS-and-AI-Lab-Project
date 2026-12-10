@@ -73,7 +73,7 @@ GROUP_CAP = {"gpt-realtime-2.1-mini": "3.50", "gpt-realtime-2.1": "3.50"}
 V3_GROUP_CAP = {"gpt-realtime-2.1-mini": None, "gpt-realtime-2.1": None}  # not approved: user passes --group-cap
 HARNESS_VERSIONS = ("v3", "v3_1")  # harness-managed identity, v3 tool schemas
 # Judge prompt per agent prompt version: archived v2/v3 runs keep j1; v3_1 uses j2 (see evaluator.JUDGE_VERSIONS).
-JUDGE_VERSION = {"v2": "j1", "v3": "j1", "v3_1": "j2"}
+JUDGE_VERSION = {"v2": "j1", "v3": "j1", "v3_1": "j3"}  # v3_1 first runs used j2; j3 from 10 Dec r2 on
 CATALOG = {  # OpenAI pricing pages checked 2026-11-25; reservation uses the audio (highest) input rate
     "gpt-realtime-2.1-mini": {"input_usd_per_million": "10.00", "output_usd_per_million": "20.00",
                               "max_input_tokens": 32000, "detailed_pricing": {

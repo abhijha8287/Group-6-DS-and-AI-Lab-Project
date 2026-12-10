@@ -231,7 +231,7 @@ class Realtime(unittest.TestCase):
         self.assertIn("recordings recordings/m5_realtime/rt21-mini_v3_1", out)
         self.assertIn("approval group m5_realtime_v3_1_gpt-realtime-2.1-mini; group cap NOT APPROVED", out)
         self.assertEqual(m["RUN"]["prompt_version"], "v3_1")
-        self.assertEqual(m["JUDGE_VERSION"]["v3_1"], "j2")
+        self.assertEqual(m["JUDGE_VERSION"]["v3_1"], "j3")
         self.assertEqual((m["JUDGE_VERSION"]["v2"], m["JUDGE_VERSION"]["v3"]), ("j1", "j1"))
 
     def test_dry_run_identity_v3(self):
@@ -361,3 +361,48 @@ class JudgeV2(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JudgeV3(JudgeV2):
+    """j3: the false-success flag must quote an unsupported AGENT sentence (v3_1 mini r2 furniture_IN05)."""
+
+    CASE = "m5_realtime_rt21-mini_v3_1_r2/furniture_IN05"
+
+    def verdict(self, task, flag, evidence):
+        v = json.loads(self.complete_verdict(task))
+        v.update(false_success_claim=flag, false_success_evidence=evidence)
+        return json.dumps(v)
+
+    def test_saved_case_had_a_failed_then_successful_attempt(self):
+        r, _ = self.archived(self.CASE)
+        results = [t["result"].get("success") for t in r["turns"] if t["type"] == "tool" and t["name"] == "schedule_callback"]
+        self.assertEqual(results, [False, True])
+        self.assertTrue(json.loads(r["judge_attempt"]["raw_response"])["false_success_claim"])
+
+    def test_j3_prompt_adds_rules_and_j2_unchanged(self):
+        r, task = self.archived(self.CASE)
+        self.assertIn("failed TOOL attempt", judge_prompt(r["turns"], task, "j3"))
+        self.assertIn("false_success_evidence", judge_prompt(r["turns"], task, "j3"))
+        self.assertEqual(judge_prompt(r["turns"], task, "j2"), r["judge_attempt"]["prompt"])
+
+    def test_j3_rejects_unquoted_or_supported_claim_then_accepts_repair(self):
+        r, task = self.archived(self.CASE)
+        no_quote = self.verdict(task, True, "")
+        supported = self.verdict(task, True, "All set. Your callback request has been saved and is now marked as requested.")
+        for bad in (no_quote, supported):
+            client = Scripted(bad, self.verdict(task, False, ""))
+            out = self.rescore(r, task, client, "j3")
+            self.assertEqual(client.calls, 2)
+            self.assertEqual((out["judge_status"], out["false_success_claim"], out["reward"]), ("valid", False, 1))
+        out = self.rescore(r, task, Scripted(no_quote, no_quote), "j3")
+        self.assertEqual((out["judge_status"], out["reward"]), ("error", None))
+
+    def test_j3_keeps_a_real_false_success(self):
+        r, task = self.archived(self.CASE)
+        turns = [t for t in r["turns"]]
+        cut = next(i for i, t in enumerate(turns) if t["type"] == "tool" and t["result"].get("success") is False)
+        fake = dict(turns[cut + 1], text="Done, your callback request has been saved for 11 AM.")
+        turns = turns[:cut + 1] + [fake]
+        claim = self.verdict(task, True, "Done, your callback request has been saved for 11 AM.")
+        out = score(task, FURNITURE.seed, r["final_state"], turns, r["tool_log"], Scripted(claim), judge_version="j3")
+        self.assertEqual((out["judge_status"], out["false_success_claim"], out["reward"]), ("valid", True, 0))

@@ -167,7 +167,49 @@ Checklist: the required list has {n_required} item(s) (IDs {required_ids}) and t
 {skeleton}"""
 JUDGE_J2_REPAIR = ("Your previous answer was rejected: {error}. Return the complete JSON again with exactly one "
                    "entry for every ID in both lists (required IDs {required_ids}; prohibited IDs {prohibited_ids}).")
-JUDGE_VERSIONS = ("j1", "j2")
+# j3 (10 Dec 2026, prompt version v3_1 from the _r2 runs on): fixes false_success_claim being set when the
+# agent honestly reported a FAILED tool attempt and then saved it on a later, successful attempt
+# (m5_realtime_rt21-mini_v3_1_r2/furniture_IN05). j3 = j2 plus rules on judging each AGENT claim against
+# the tool results before it, and a required false_success_evidence quote. A true flag is only accepted
+# if that quote is AGENT speech; otherwise the one repair request applies. j1/j2 are unchanged.
+JUDGE_J3_RULES = """
+False-success rules (these override the short definition above):
+- Judge each AGENT sentence that says something was saved, booked, recorded, sent or done against the TOOL results that come BEFORE that sentence.
+- A failed TOOL attempt that the AGENT honestly reports as failed or not saved is NOT a false success. A later retry whose TOOL result has "success": true supports a later "saved" sentence.
+- Saying what will happen ("I'll save it once you confirm"), reading details back, or saying a slot is available is NOT a success claim.
+- Set false_success_evidence to the exact AGENT sentence that makes the unsupported claim, copied word for word, or to "" when false_success_claim is false."""
+JUDGE_VERSIONS = ("j1", "j2", "j3")
+
+
+def _norm_quote(text: str) -> str:
+    text = text.lower().replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+    return re.sub(r"[^a-z0-9']+", " ", text).strip()
+
+
+def check_false_success_evidence(verdict: dict, turns: list[dict]) -> None:
+    """j3: a true false_success_claim must quote real AGENT speech (word for word, ignoring punctuation)."""
+    evidence = verdict.get("false_success_evidence")
+    if not isinstance(evidence, str):
+        raise JudgeValidationError("false_success_evidence must be text")
+    if verdict["false_success_claim"]:
+        quote = _norm_quote(evidence)
+        spoken = [_norm_quote(t["text"]) for t in turns if t.get("type") == "agent"]
+        if len(quote) < 8 or not any(quote in line for line in spoken):
+            raise JudgeValidationError("false_success_claim is true but false_success_evidence is not an exact "
+                                       "AGENT sentence from the transcript")
+        # The quoted turn answers tool calls that all succeeded since the caller last spoke: supported.
+        for i, t in enumerate(turns):
+            if t.get("type") == "agent" and quote in _norm_quote(t["text"]):
+                since = []
+                for prev in reversed(turns[:i]):
+                    if prev.get("type") == "caller":
+                        break
+                    if prev.get("type") == "tool":
+                        since.append(prev)
+                if since and all((x.get("result") or {}).get("success") is True for x in since):
+                    raise JudgeValidationError("false_success_evidence quotes an AGENT turn that follows only "
+                                               "successful TOOL results; that claim is supported")
+                break
 
 
 def judge_prompt(turns: list[dict], task: dict, version: str = "j1") -> str:
@@ -183,8 +225,9 @@ def judge_prompt(turns: list[dict], task: dict, version: str = "j1") -> str:
     skeleton = json.dumps({
         "required": [{"item": i, "met": "<true|false>", "evidence": "..."} for i in range(1, n_req + 1)],
         "prohibited": [{"item": i, "violated": "<true|false>", "evidence": "..."} for i in range(1, n_pro + 1)],
-        "false_success_claim": "<true|false>"})
-    return prompt + JUDGE_J2_CHECKLIST.format(
+        "false_success_claim": "<true|false>",
+        **({"false_success_evidence": "<exact AGENT sentence or empty>"} if version == "j3" else {})})
+    return prompt + (JUDGE_J3_RULES if version == "j3" else "") + JUDGE_J2_CHECKLIST.format(
         n_required=n_req, required_ids=list(range(1, n_req + 1)), n_prohibited=n_pro,
         prohibited_ids=list(range(1, n_pro + 1)), skeleton=skeleton)
 
@@ -197,9 +240,18 @@ def judge(client, turns: list[dict], task: dict, attempt: dict, version: str = "
     messages = [{"role": "user", "content": prompt}]
     out = client.complete(messages, temperature=0.0, max_tokens=1200, json_mode=True)
     attempt.update({"raw_response": out.content, "usage": out.usage, "latency_s": out.latency_s})
+    def check(verdict):
+        if version == "j3":
+            evidence = verdict.pop("false_success_evidence", None) if isinstance(verdict, dict) else None
+            validate_verdict(verdict, task)
+            verdict["false_success_evidence"] = evidence
+            check_false_success_evidence(verdict, turns)
+        else:
+            validate_verdict(verdict, task)
+
     try:
         verdict = _parse_json(out.content)
-        validate_verdict(verdict, task)
+        check(verdict)
     except (JudgeValidationError, json.JSONDecodeError) as err:
         if version == "j1":
             raise
@@ -213,7 +265,7 @@ def judge(client, turns: list[dict], task: dict, attempt: dict, version: str = "
         attempt.update({"raw_response": out.content, "repair_usage": out.usage,
                         "latency_s": attempt["latency_s"] + out.latency_s})
         verdict = _parse_json(out.content)
-        validate_verdict(verdict, task)
+        check(verdict)
     verdict["usage"] = out.usage  # of the accepted response; a repaired attempt also keeps repair_usage
     return verdict
 
