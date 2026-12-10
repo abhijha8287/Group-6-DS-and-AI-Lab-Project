@@ -219,13 +219,14 @@ Reproducibility:
 - the "held-out" scenarios were generated with the development set;
 - three repetitions per setting in text and one run per task in the realtime pilots, so comparisons are descriptive, not significance tests;
 - the 30-clip listening review is pending;
-- the resumable feature has been tested offline only.
+- the resumable feature has been tested offline only;
+- the standalone BM25 sweep used provisional relevance labels; Q17 grounding and Q17/Q20 action judgments await human adjudication.
 
 **Future work:**
 
 - v3.1 on all write tasks and the identity_v3 pack;
 - a live-model run of the resumable feature;
-- a human-written test set;
+- external custody for an independently authored set of 10 text scenarios, submitted for human review, and the held-out evaluation on it;
 - completing the adjudication and the listening review;
 - a persistent CRM, authentication and a hosted demo with per-visitor spending caps;
 - telephony only with proper consent handling.
@@ -248,7 +249,7 @@ Per-milestone records and the cross-milestone table: [WORKLOG.md](../WORKLOG.md#
 |---|---|
 | Srijan | M2 pilot authoring and review; M3 architecture slides; directed the M4 reliability work (judge validation, cost ledger, policy packs, fixtures, measurement protocol); M5 scope, paid-batch approvals, human review of relevance labels and abstentions, cross-business modules, cascade and realtime voice runs, M5 report; M6 harness-managed identity (v3, v3.1, judge j2), the v3 realtime pilot, the resumable-enquiry novelty feature, the identity_v3 pack, cost corrections, M6 documentation and the reproduce script. AI-assisted throughout. *Draft, to be confirmed by Srijan.* |
 | Abhishek Jha | Repository setup, M1 planning and report; M3 pipeline, architecture and report; M4 corrected single agent, multi-agent candidate and paid development comparisons (Steps 9–14); M5 feedback follow-up (cleanup, plots, voice sample, trace analysis, adjudication sheets); M6 deployment guide, demo, API, Docker, notebook and this report draft. AI-assisted throughout, as disclosed. |
-| Sarwar Karim Akhand | M2 expanded contacts, scenarios and outbound cases; M3 preprocessing validation; M4 policy review (S1/S3 fix); M5 knowledge-base corrections and retrieval evaluation. *M6: to be confirmed.* |
+| Sarwar Karim Akhand | **M1–M2** Helped define data and knowledge-base requirements. Expanded synthetic CRM datasets, inbound enquiry scenarios and outbound eligibility checks for Solar, Dental and Furniture. Implemented generation and static validation scripts and created a provisional review split. **M3** Validated preprocessing, knowledge chunking, business isolation, task-view separation and token estimation. Implemented source-reference validation and regression tests. **M4** Reviewed F1–F5 source evidence and S1–S48 policy consistency. Aligned the S1/S3 new-enquiry exception across both packs, updated Q07 and added regression coverage. **M5** Evaluated 20 retrieval questions and reviewed six unanswerable responses. Identified the Q17/Q20 mismatch between large-pack rationales and the short-pack run and analyzed disputed grounding and action judgments. Regenerated standalone BM25 results for both packs, compared recall, core-evidence coverage and rankings, and verified reproducibility with SHA-256 checks, a byte-identical rerun and 11 passing focused offline tests. **M6** Verified milestone integration, reproduced the corrected retrieval results, consolidated technical contributions and evaluation evidence, and validated final documentation and repository consistency. |
 | Omkar Shankar Pawar | Evaluation and research: M1 problem research and evaluation plan; M3 evaluation methodology and error analysis; M4 manual review of judge-flagged false-success claims, offline statistics over the 180 development episodes (confidence intervals, exact sign tests, scenario-level bootstrap), per-role latency and cost breakdown, and error analysis of IN03, IN06 and IN07; M5 slides and report editing; M6 Reviewer B human adjudication of all 90 episodes and the review helper script. |
 
 ### B. Acknowledgement
@@ -259,7 +260,7 @@ AI assistants helped with code, tests, synthetic data and documentation, as disc
 |---|---|---|---|
 | Srijan | 22f3002208 | | |
 | Abhishek Jha | 23f3004013 | A.J. | 6 December 2026 |
-| Sarwar Karim Akhand | 21f1006953 | | |
+| Sarwar Karim Akhand | 21f1006953 | S.K.A. | 10 December 2026 |
 | Omkar Shankar Pawar | 23f1001898 | O.S.P. | 10 December 2026 |
 
 ### C. Where the evidence is
