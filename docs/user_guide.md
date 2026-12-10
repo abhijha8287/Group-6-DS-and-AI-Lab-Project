@@ -53,7 +53,17 @@ Relay is a local web app for setting up a voice assistant for a business and tal
 
 `scripts/start_relay_local.sh` starts LiveKit, the Python worker and the Next.js app; the three business presets (Solar, Dental, Furniture) are in `deployment/web/lib/business-presets.ts`.
 
-What Relay can and cannot do: it answers from the business knowledge, using the read-only `lookup_knowledge` tool. It **cannot** book callbacks, change CRM records or hand off to staff, and it says so. The CRM tool-calling agent we evaluated is in section 7.
+What Relay can and cannot do: by default it answers from the business knowledge, using the read-only `lookup_knowledge` tool. It **cannot** book callbacks, change CRM records or hand off to staff, and it says so. The CRM tool-calling agent we evaluated is in section 7.
+
+**Optional: talk to the evaluated agent (mode `evaluated_v3_3`, off by default, costs money per call).** For the solar, dental and furniture assistants, Relay can run the same agent we evaluated: the single GPT Realtime agent with the frozen v3.3 prompt, the per-business CRM tools and the same safety checks (identity set by the phone system, a spoken yes before each write, no invented IDs or emails). It reuses the evaluation code in `scripts/run_m5_realtime.py`; nothing is copied.
+
+1. Add `RELAY_EVALUATED_ENABLED=true` to the root `.env` (read by the worker) **and** to `deployment/web/.env.local`. Optionally set `RELAY_EVALUATED_MODEL=gpt-realtime-2.1-mini` in the root `.env`; the default is `gpt-realtime-2.1`.
+2. Start Relay as above and open the solar, dental or furniture assistant.
+3. Under **Agent version**, choose **Evaluated agent · v3.3**. Only GPT Realtime is offered. Pick a **Caller**: a confirmed demo customer (for example "Confirmed: Anika Demo (C01)") or **Unconfirmed caller**. This stands in for the phone system's caller check.
+4. Start the call. Ask something that needs a write, for example "please stop calling me" or "can I get a callback tomorrow at 11?". The agent must ask you to confirm; say "yes".
+5. The **Saved this call** panel lists the records the agent actually wrote (new enquiries, updates, callbacks, appointments, handoffs, opt-outs). Each call starts from a fresh copy of the demo CRM, and nothing is kept afterwards.
+
+Cost: roughly $0.10–0.40 per three-minute call on `gpt-realtime-2.1` and $0.03–0.12 on `gpt-realtime-2.1-mini` (estimated from the v3.3 evaluation calls in the cost ledger; Relay calls are not charged through the ledger and have no dollar cap). Differences from the evaluation: you speak live and can interrupt, audio is not 8 kHz phone audio, and no test fixtures are loaded, so dental and furniture report no free callback or appointment slot.
 
 Screenshots: *pending*. <!-- TODO Relay screenshots -->
 

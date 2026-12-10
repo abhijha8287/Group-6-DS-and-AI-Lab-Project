@@ -10,6 +10,7 @@ A separate Next.js 16 / React 19 application for small businesses to configure a
 - Create up to 20 agent drafts; edit names, business information, instructions and greeting.
 - Add plain-text business knowledge; no arbitrary URL crawling or file upload.
 - Choose **single-agent cascade** or **GPT Realtime** and a supported voice.
+- For the three demo businesses, optionally talk to the **evaluated agent** (mode `evaluated_v3_3`, off by default): the v3.3 GPT Realtime agent with CRM tools, a simulated phone-system caller check and a **Saved this call** panel. See [Evaluated agent mode](#evaluated-agent-mode-evaluated_v3_3).
 - Save drafts and preferred engine explicitly in this browser; validate recovered data and preserve corrupted storage until explicit reset.
 - Server-side room-scoped tokens, explicit worker dispatch, microphone consent, remote audio rendering and transient captions through LiveKit.
 - Microphone mute, speaker-unlock control, end call, three-minute session deadline, and actual session metadata in page memory.
@@ -47,7 +48,7 @@ Next.js workspace ──POST /api/session──> token + explicit relay-voice di
 
 Next.js issues tokens and creates/deletes rooms. The separate Python worker owns long-running audio and model sessions. Do not run an agent inside a Next.js route or Server Action. LiveKit's React components own microphone publication, remote audio rendering, caption reception and browser speaker unlock. Provider keys stay out of the client bundle.
 
-Both modes use the same generic business context and read-only `lookup_knowledge` tool. **Neither has CRM, appointments, consent-record updates or telephony tools.** The prompt forbids claiming those actions succeeded. This is not the Solar `single_v2` evaluated in M4; its fixtures and measured accuracy do not transfer to this new SDK agent.
+Both draft modes use the same generic business context and read-only `lookup_knowledge` tool. **Neither has CRM, appointments, consent-record updates or telephony tools.** The prompt forbids claiming those actions succeeded. This is not the Solar `single_v2` evaluated in M4; its fixtures and measured accuracy do not transfer to this new SDK agent.
 
 | Mode | Configuration |
 |---|---|
@@ -59,6 +60,25 @@ Both modes use the same generic business context and read-only `lookup_knowledge
 | Recordings | `record=False`; this app creates no audio recording or persistent transcript |
 
 The Realtime default is a model alias, not an evaluation snapshot. Set a supported exact model ID before a formal comparison. Realtime transcription is another paid component. `tts-1` matches the existing pinned environment but is not a long-term deployment choice; the project voice report records its deprecation. Native Realtime vs cascade is an audio-architecture comparison, not single-vs-multi-agent evidence.
+
+## Evaluated agent mode (`evaluated_v3_3`)
+
+A separate, versioned mode that runs the agent the project evaluated, for the solar, dental and furniture demos only. The cascade and GPT Realtime draft modes above are unchanged (their metadata stays version 1; `relay_runtime.py` is untouched).
+
+| | |
+|---|---|
+| Agent | Single GPT Realtime tool-calling agent, frozen prompt **v3.3** (`src/voice_agent/inference/prompt_v3_3.py`) |
+| Reuse | `deployment/relay_evaluated.py` loads `agent_setup` from `scripts/run_m5_realtime.py` (prompt version `v3_3`) and runs tools through the harness's `run_tool` (ProvenanceGuard, then the business's CRM sandbox). Nothing is copied; tests check the prompt is byte-identical to the evaluation's. |
+| Identity | Harness-managed. The session request carries the simulated phone-system result: a seed contact ID (confirmed caller) or `null` (unconfirmed). Next.js and the worker both validate it against the business's seed contacts. A confirmed caller gets no `verify_identity`, `find_lead` or `create_lead`, and write tools take no `contact_id`. |
+| CRM | A fresh in-memory copy of the business's demo seed per call. No test fixtures, so no forced failures; dental and furniture list no free callback/appointment slots (their availability comes only from task fixtures). Nothing persists. |
+| Confirmation gate | As in the harness: each final caller transcript (all caller speech since the agent last spoke) and the agent's last spoken text go to `sandbox.on_caller_turn`. A write needs a question from the agent and a clear "yes". A tool call waits up to 5 s for a pending caller transcript; if none arrives, the write is refused. |
+| Model | `RELAY_EVALUATED_MODEL` in the worker: `gpt-realtime-2.1` (default) or `gpt-realtime-2.1-mini`. Voice `marin`, input transcription `gpt-transcribe`, semantic VAD (eagerness auto), near-field noise reduction, 1200 max output tokens, up to 8 tool steps per turn (the harness's settings). |
+| Records to the page | After each write tool the worker sets the agent participant attribute `relay.saved` (`{"version":1,"records":[...]}`); the page parses it strictly and shows **Saved this call**. Page memory only. |
+| Limits | `record=False`, three-minute deadline, no retries; realtime only. |
+
+Differences from the evaluation that cannot be removed in a live call: the caller is a person speaking (not a simulated text caller), so the gate sees the transcript rather than the exact words; the model answers and can be interrupted on its own (the harness was half-duplex); audio is 24 kHz WebRTC, not 8 kHz G.711; the greeting is spoken through a one-off instruction ("say exactly this greeting") because the harness only inserted it as text; LiveKit repairs malformed tool-argument JSON instead of returning `invalid_request`. Spoken emails must appear literally in the transcript (the v3.3 runs did not accept spelled-out emails), otherwise a new enquiry is refused as not from the conversation.
+
+**Enable it (paid; off by default).** Set `RELAY_EVALUATED_ENABLED=true` in **both** the worker environment (for `start_relay_local.sh`, the root `.env`) and `deployment/web/.env.local`, in addition to the normal voice setup below. Choose the assistant, then **Agent version → Evaluated agent · v3.3**, pick a **Caller**, accept consent and start the call. Every call costs money: estimated from the v3.3 evaluation calls in `experiments/cost_ledger.json`, about $0.09 per minute of conversation on `gpt-realtime-2.1` and $0.02 on the mini model, so roughly $0.10–0.40 and $0.03–0.12 for a full three-minute call. Relay does not charge the research ledger and has no dollar cap.
 
 ## Start the prepared local setup
 
@@ -134,7 +154,7 @@ npm run build
 
 # repository root
 .venv-voice/bin/python -m unittest discover -s tests -v
-.venv-voice/bin/python -m py_compile deployment/relay_agent.py deployment/relay_runtime.py
+.venv-voice/bin/python -m py_compile deployment/relay_agent.py deployment/relay_runtime.py deployment/relay_evaluated.py
 ```
 
 Unit tests use fixtures/mocks; they do not call LiveKit or OpenAI. Browser QA covers configuration, save/reload, engine switching, setup dialog and responsive layout. Actual microphone listening, Realtime/cascade conversations, interruptions and provider usage reconciliation require a separately approved live test.
