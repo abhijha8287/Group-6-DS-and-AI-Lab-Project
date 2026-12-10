@@ -1,5 +1,9 @@
 """Prompt version ``v3_3`` ("v3.3"): v3.2 with if-then rules and short example dialogues (11 Dec 2026).
 
+FROZEN on 11 Dec 2026 (team decision): v3.1-v3.3 were tuned on nine development tasks (Solar IN03/IN05,
+Dental IN03/IN07, Furniture IN03/IN05, IDV01 Solar, IDV02 Dental, IDV03 Furniture). Do not edit; evaluate on
+the untouched tasks instead, and make any later change a new version.
+
 Same harness identity, tools (verified sessions without find_lead/create_lead, as in v3.2), business rules
 (rewritten as in v3.1) and judge (j3). A new version, never an edit: m3/v2/v3/v3_1/v3_2 are unchanged.
 
