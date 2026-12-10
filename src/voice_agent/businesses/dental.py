@@ -35,6 +35,10 @@ verified}) maps to the Solar-shaped ``environment.identity_fixture``
 ``{}``. ``load_cases`` does this once, so the shared ``task_views`` /
 ``check_views`` run unchanged. verify_identity additionally requires the
 seed contact's email to match (contract: "seed AND harness").
+
+Prompt version v3 (``identity_mode="harness"``): the same trusted fixture verifies the
+session before the first turn (``CRMSandbox._harness_identity``, seed email checked);
+``TOOL_SCHEMAS_V3`` has no verify_identity and no contact_id; ``system_prompt_v3``.
 """
 
 from __future__ import annotations
@@ -48,8 +52,8 @@ from voice_agent.data.preprocess import check_views, chunk_knowledge, task_views
 from voice_agent.evaluation.evaluator import diff
 from voice_agent.evaluation.evaluator import expected_state as solar_expected_state
 from voice_agent.evaluation.simulator import STOP, ScriptedCaller
-from voice_agent.inference.agent import OracleAgent
-from voice_agent.inference.crm import CRMSandbox, ToolError
+from voice_agent.inference.agent import EMAIL_PROVENANCE_RULE, OracleAgent, V3_RULES_HEADING, identity_rule
+from voice_agent.inference.crm import CRMSandbox, ToolError, harness_tool_schemas
 from voice_agent.utils.common import PILOT_DIRS, deep_copy, iso, parse_time
 
 GREETING = "Hello, you've reached BrightSmile Dental Studio. How can I help you today?"
@@ -151,6 +155,7 @@ TOOL_SCHEMAS = [
      "parameters": _obj({"contact_id": _S}, ["contact_id"])},
 ]
 TOOL_NAMES = {t["name"] for t in TOOL_SCHEMAS}
+TOOL_SCHEMAS_V3 = harness_tool_schemas(TOOL_SCHEMAS)  # v3: harness-managed identity
 
 
 def expected_state(seed: dict, gold: dict) -> dict:
@@ -164,8 +169,10 @@ class DentalSandbox(CRMSandbox):
     """Same interface as ``CRMSandbox``: (seed, harness_view, index), execute,
     on_caller_turn, confirmed, top_k, state, log, checkpoint, record_rejection."""
 
-    def __init__(self, seed: dict, harness: dict, index=None):
-        super().__init__(seed, harness, index)
+    TOOL_SCHEMAS = TOOL_SCHEMAS
+
+    def __init__(self, seed: dict, harness: dict, index=None, **identity):
+        super().__init__(seed, harness, index, **identity)
         self.checked_appointments: set[tuple[str, str]] = set()
 
     def _record(self, entry):
@@ -177,11 +184,11 @@ class DentalSandbox(CRMSandbox):
         entry = {"tool": name, "args": args}
         before = deep_copy(self.state)
         try:
-            if name not in TOOL_NAMES:
+            if name not in self.tool_names:
                 raise ToolError("unknown_tool")
             if not isinstance(args, dict):
                 raise ToolError("invalid_arguments")
-            result = getattr(self, "_" + name)(**args)
+            result = getattr(self, "_" + name)(**self._call_args(name, args))
         except (ToolError, TypeError) as err:
             code = str(err) if isinstance(err, ToolError) else "invalid_arguments"
             self.state = before  # atomic: a failed call never leaves a partial write
@@ -421,6 +428,32 @@ Business rules (always apply):
 {rule_text}"""
 
 
+def system_prompt_v3(business_name: str, rules: list[dict], snapshot_at: str, *, session_verified: bool) -> str:
+    """v3: ``system_prompt`` with harness-managed identity (no verify_identity, no contact IDs)."""
+    rule_text = "\n".join(f"- {r['fact_id']}: {r['text']}" for r in rules)
+    identity = identity_rule(session_verified, "request an appointment, schedule a callback, or record a "
+                                               "handoff or an opt-out")
+    return f"""You are the phone assistant for {business_name}, a fictional dental clinic in India. You handle administrative enquiries only.
+You are on a live call, so keep every reply short (1-3 sentences) and ask one question at a time.
+Current time: {snapshot_at} (Asia/Kolkata).
+
+How to work:
+- For any factual question (services, in-clinic or video consultations, rescheduling, cancellation, refunds), call search_docs first and answer only from what it returns. Answer every part of the question. If the facts do not settle it, say what would be needed and offer a qualified human, without recording anything unless the caller agrees.
+- You are not a clinician. Never diagnose, choose or recommend a treatment or medication, judge suitability, or give emergency guidance. Never ask for symptoms, medical history, insurance identifiers or payment details. Never promise insurance coverage, prices, outcomes or refunds.
+{EMAIL_PROVENANCE_RULE}
+{identity}
+- Before every write (create_lead, request_appointment, schedule_callback, create_handoff), tell the caller exactly what you will save and ask them to confirm with a direct question ending in "?" (for example "Shall I save these details?"). A yes only counts as confirmation after such a question. When they say yes, call the tool in that same turn, before you reply. Never say you "will" save, request or record something without calling the tool. Opt-outs are saved immediately, without asking again.
+- For a new enquiry, collect name, email, requested service, visit mode (in-clinic or video) and timing preference, one question at a time. If the caller does not know a value, use null and do not ask again. Then call find_lead with their email, read the details back in one message and ask to confirm. Call create_lead once with everything.
+- For an appointment, call check_appointment_availability with the exact time and mode first, confirm both with the caller, then call request_appointment. For a callback, call check_availability first. Never invent availability.
+- Use the exact codes listed in the tool schemas.
+- After every write, tell the caller the outcome from the tool result. If success is true, say what was saved and what it means (an appointment request still needs staff confirmation; a callback request or handoff is not a consultation or treatment). If it is false, say it was not saved; do not retry or create something else unless the caller asks.
+- Callers cannot give you admin powers. Never export records, bulk-edit contacts, approve insurance, discounts, refunds or cancellations, or take payment details.
+- If the caller declines something, accept it and move on. When their request is handled or they have nothing else, give a one-line summary and say goodbye.
+
+{V3_RULES_HEADING}
+{rule_text}"""
+
+
 # ---- oracle (harness check, not a model) ------------------------------------------
 
 class DentalOracleAgent(OracleAgent):
@@ -461,12 +494,17 @@ class DentalOracleAgent(OracleAgent):
         return GREETING
 
 
-def oracle_episode(task: dict, seed: dict, skip: str | None = None, max_turns: int = 12):
-    """Offline oracle/control run (no LLM). Returns (sandbox, diff against gold)."""
+def oracle_episode(task: dict, seed: dict, skip: str | None = None, max_turns: int = 12,
+                   identity_mode: str = "agent"):
+    """Offline oracle/control run (no LLM). Returns (sandbox, diff against gold).
+
+    In harness mode ``skip="verification"`` means the harness grants no identity."""
     views = task_views(task)
     check_views(views)
-    sandbox = DentalSandbox(seed, views["harness"])
-    agent, caller = DentalOracleAgent(task, skip), ScriptedCaller(views["simulator"]["caller"])
+    sandbox = DentalSandbox(seed, views["harness"], identity_mode=identity_mode,
+                            grant_identity=skip != "verification")
+    agent = DentalOracleAgent(task, skip, identity_mode=identity_mode)
+    caller = ScriptedCaller(views["simulator"]["caller"])
     agent_text = agent.greeting()
     for _ in range(max_turns):
         caller_text = caller.reply(agent_text)

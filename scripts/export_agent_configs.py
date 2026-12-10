@@ -5,6 +5,10 @@ archived M3 prompt, the Step 9 single-agent prompt and the four Step 10
 multi-agent role prompts), the tool and delegation schemas, and one
 effective_config.json with limits, retrieval settings and SHA-256 hashes.
 
+Prompt version v3 (harness-managed identity) is exported alongside under *_v3_* names. Its
+prompts state the session identity the harness verified, so each v3 prompt is written twice:
+*_verified.txt and *_unverified.txt. The m3/v2 files are unchanged.
+
     python3 scripts/export_agent_configs.py
 """
 
@@ -21,7 +25,8 @@ from voice_agent.data.preprocess import chunk_knowledge  # noqa: E402
 from voice_agent.inference import multi_agent as ma  # noqa: E402
 from voice_agent.inference.agent import (CLAIM_NUDGE, MAX_TOOL_ROUNDS, MAX_TOOL_STEPS, PROMISE,  # noqa: E402
                                          PROMISE_NUDGE, PROMPTS, SUCCESS_CLAIM)
-from voice_agent.inference.crm import TOOL_SCHEMAS  # noqa: E402
+from voice_agent.inference.agent import IDENTITY_MODE_BY_VERSION  # noqa: E402
+from voice_agent.inference.crm import TOOL_SCHEMAS, TOOL_SCHEMAS_V3  # noqa: E402
 from voice_agent.inference.retrieval import BM25Index  # noqa: E402
 from voice_agent.pipelines.episode import MAX_CALLER_TURNS  # noqa: E402
 
@@ -42,10 +47,19 @@ def main():
         "single_agent_v2_prompt.txt": PROMPTS["v2"](pack.name, rules, clock),
         **{f"multi_agent_{role}_prompt.txt": agent.prompts[role] for role in ma.ROLES},
     }
+    for state, verified in (("verified", True), ("unverified", False)):
+        texts[f"single_agent_v3_prompt_{state}.txt"] = PROMPTS["v3"](pack.name, rules, clock,
+                                                                     session_verified=verified)
+        agent_v3 = ma.MultiAgent(None, pack.name, rules, clock, "v3", session_verified=verified)
+        for role in ("coordinator", "planner"):  # knowledge/qualification prompts are shared with v2
+            texts[f"multi_agent_v3_{role}_prompt_{state}.txt"] = agent_v3.prompts[role]
     schemas = {
         "single_agent_tools.json": TOOL_SCHEMAS,
+        "single_agent_v3_tools.json": TOOL_SCHEMAS_V3,
         "multi_agent_coordinator_tools.json": ma.COORDINATOR_TOOLS,
         "multi_agent_planner_write_schemas.json": ma.WRITE_SCHEMAS,
+        "multi_agent_v3_coordinator_tools.json": ma.COORDINATOR_TOOLS_V3,
+        "multi_agent_v3_planner_write_schemas.json": ma.WRITE_SCHEMAS_V3,
         "multi_agent_handoff_contract.json": {
             "only_speaker": "coordinator",
             "dispatch": "sequential; one specialist at a time; no worker-to-worker messages",
@@ -99,19 +113,40 @@ def main():
         "retrieval": {"method": "BM25 over F* fact chunks", "k1": index.k1, "b": index.b, "top_k": 3,
                       "rules": "all S* rules in every system prompt", "embedding_model": "not applicable"},
         "designs": {
-            "llm": {"class": "SingleAgent", "prompt": "single_agent_m3_prompt.txt", "guards": "none",
+            "llm": {"class": "SingleAgent", "prompt_version": "m3", "identity_mode": IDENTITY_MODE_BY_VERSION["m3"],
+                    "prompt": "single_agent_m3_prompt.txt", "guards": "none",
                     "note": "archived M3 baseline, behaviour unchanged"},
-            "single_v2": {"class": "SingleAgent", "prompt": "single_agent_v2_prompt.txt",
+            "single_v2": {"class": "SingleAgent", "prompt_version": "v2", "identity_mode": IDENTITY_MODE_BY_VERSION["v2"],
+                          "prompt": "single_agent_v2_prompt.txt",
                           "guards": ["provenance: contact_id/email must come from the caller or a tool result",
                                      "promised action without a tool call, or a success claim with no "
                                      "successful write in the current turn: draft held back, one corrective nudge "
                                      "per turn; a repeat is logged as *_unresolved and replaced with a safe fallback"],
                           "tools": "single_agent_tools.json"},
-            "multi": {"class": "MultiAgent",
+            "multi": {"class": "MultiAgent", "prompt_version": "v2", "identity_mode": IDENTITY_MODE_BY_VERSION["v2"],
                       "prompts": [f"multi_agent_{r}_prompt.txt" for r in ma.ROLES],
                       "guards": "same two guards as single_v2",
                       "tools": "multi_agent_coordinator_tools.json",
                       "handoff_contract": "multi_agent_handoff_contract.json"},
+            "single_v3": {"class": "SingleAgent", "prompt_version": "v3",
+                          "identity_mode": IDENTITY_MODE_BY_VERSION["v3"],
+                          "prompts": {"verified": "single_agent_v3_prompt_verified.txt",
+                                      "unverified": "single_agent_v3_prompt_unverified.txt"},
+                          "guards": "same two guards as single_v2 (provenance now matters for email only)",
+                          "tools": "single_agent_v3_tools.json",
+                          "identity": "the harness verifies the caller from the trusted identity fixture before "
+                                      "the first turn; the session contact is fixed; no verify_identity tool; "
+                                      "writes carry no contact_id and fail with identity_not_verified when the "
+                                      "session is unverified"},
+            "multi_v3": {"class": "MultiAgent", "prompt_version": "v3",
+                         "identity_mode": IDENTITY_MODE_BY_VERSION["v3"],
+                         "prompts": {state: [f"multi_agent_v3_{r}_prompt_{state}.txt" for r in ("coordinator", "planner")]
+                                     + [f"multi_agent_{r}_prompt.txt" for r in ("knowledge", "qualification")]
+                                     for state in ("verified", "unverified")},
+                         "guards": "same two guards as single_v2",
+                         "tools": "multi_agent_v3_coordinator_tools.json",
+                         "planner_write_schemas": "multi_agent_v3_planner_write_schemas.json",
+                         "handoff_contract": "multi_agent_handoff_contract.json"},
         },
         "promise_pattern": PROMISE.pattern,
         "promise_nudge": PROMISE_NUDGE,

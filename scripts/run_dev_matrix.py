@@ -16,6 +16,10 @@ and dollar caps; nothing runs without the plan's approval file.
     python3 scripts/run_dev_matrix.py --plan step12
     python3 scripts/run_dev_matrix.py --plan step13 --model gpt-4o-mini-2024-07-18
     python3 scripts/run_dev_matrix.py --summary
+
+--agent-version v3 runs the same plans with the harness-managed identity designs (single_v3 /
+multi_v3; cell IDs differ, so archived v2 cells are never reused for them). The archived M3 prompt
+cell (mode llm) is agent-managed in both. Default v2 reproduces the archived plans.
 """
 
 import argparse
@@ -33,7 +37,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from voice_agent.data.development import load_development  # noqa: E402
 from voice_agent.models.budget import CostLedger, max_cost_usd  # noqa: E402
 from voice_agent.models.llm import make_client  # noqa: E402
-from voice_agent.pipelines.episode import run_subset  # noqa: E402
+from voice_agent.pipelines.episode import resolve_identity, run_subset  # noqa: E402
 from voice_agent.utils.common import deep_copy, load_env, read_json, write_json  # noqa: E402
 
 LEDGER = ROOT / "experiments" / "cost_ledger.json"
@@ -52,7 +56,18 @@ def cell(model, mode, doc, k, task, rep):
             "id": f"{MODELS[model]}__{mode}__{doc}__k{k}__{task}__r{rep}"}
 
 
-def plan_cells(plan, core, model):
+V3_MODES = {"single_v2": "single_v3", "multi": "multi_v3"}
+
+
+def plan_cells(plan, core, model, agent_version="v2"):
+    cells = _plan_cells(plan, core, model)
+    if agent_version == "v3":
+        cells = [cell(c["model"], V3_MODES.get(c["mode"], c["mode"]), c["doc"], c["k"], c["task"], c["rep"])
+                 for c in cells]
+    return cells
+
+
+def _plan_cells(plan, core, model):
     cells = []
     for rep in REPS:
         for pos, task in enumerate(core):
@@ -143,7 +158,9 @@ def run_cell(c, tasks, packs, approval_ref, log):
         log(f"  {c['id']}: status={r['status']} crm={r['db_pass']} reward={r['reward']}")
     except Exception as err:  # the partial record is kept by run_subset; report and continue
         log(f"  {c['id']}: ERROR {type(err).__name__}: {err}")
-    meta = {**c, "agent_batch": agent_budget.batch_id, "eval_batch": eval_batch,
+    version, identity_mode = resolve_identity(c["mode"])
+    meta = {**c, "prompt_version": version, "identity_mode": identity_mode,
+            "agent_batch": agent_budget.batch_id, "eval_batch": eval_batch,
             "approval_reference": approval_ref}
     write_json(OUT / c["id"] / "cell.json", meta)
 
@@ -219,7 +236,9 @@ def summary(log):
     rows = []
     for (model, mode, doc, k), g in sorted(groups.items()):
         triplets = [v for v in g["per_task"].values() if len(v) == 3 and all(x in (0, 1) for x in v)]
-        rows.append({"model": model, "mode": mode, "doc": doc, "top_k": k, "episodes": g["cells"],
+        version, identity_mode = resolve_identity(mode)
+        rows.append({"model": model, "mode": mode, "prompt_version": version, "identity_mode": identity_mode,
+                     "doc": doc, "top_k": k, "episodes": g["cells"],
                      "completed": g["complete"], "crm_exact": g["crm"],
                      "crm_exact_write_tasks": f"{g['crm_write']}/{g['write_tasks']}",
                      "reward_1": f"{g['reward']}/{g['reward_scored']}",
@@ -240,6 +259,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--plan", choices=["step12", "step13", "step14"])
     parser.add_argument("--model", default=EVAL_MODEL, choices=list(MODELS))
+    parser.add_argument("--agent-version", choices=["v2", "v3"], default="v2",
+                        help="v3 = harness-managed identity designs (single_v3/multi_v3)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--summary", action="store_true")
     args = parser.parse_args()
@@ -248,7 +269,7 @@ def main():
         return
     _, tasks, packs = load_development()
     core = [t["id"] for t in tasks if t["id"].startswith("IN")]
-    cells = plan_cells(args.plan, core, args.model)
+    cells = plan_cells(args.plan, core, args.model, args.agent_version)
     todo = [c for c in cells if status(c) is None]
     print(f"{args.plan}: {len(cells)} cells, {len(cells) - len(todo)} already stored (reused, never re-run), "
           f"{len(todo)} to run")

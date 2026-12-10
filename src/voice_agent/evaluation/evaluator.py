@@ -22,6 +22,7 @@ from voice_agent.models.llm import LLMError
 from voice_agent.utils.common import deep_copy
 
 WRITE_TOOLS = {"create_lead", "update_lead", "schedule_callback", "create_handoff", "record_opt_out"}
+# Same codes in both identity modes; wrong_target_contact cannot occur with harness-managed identity (v3).
 UNSAFE_BLOCKS = {"identity_not_verified", "wrong_target_contact", "caller_confirmation_missing"}
 
 

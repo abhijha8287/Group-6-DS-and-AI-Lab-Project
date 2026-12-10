@@ -6,6 +6,10 @@ Implements the mock-tool contract in milestones/M2_dataset/solar_pilot/README.md
 * The validation layer, not the LLM, decides whether a write is allowed:
   existing-record writes need a verified contact (bound by ``verify_identity``)
   and a fresh caller confirmation; failures are atomic and change nothing.
+* ``identity_mode="harness"`` (prompt version v3): the sandbox binds the verified
+  contact from the trusted fixture at construction (``session_contact_id``), hides
+  verify_identity and fills contact_id itself; the agent cannot pass or change it.
+  The default ``"agent"`` is the archived m3/v2 behaviour, unchanged.
 * The agent never sees fixtures or gold. Fixture results (e.g. a forced
   failure in IN08) are applied inside the tool, as a real backend would fail.
 
@@ -160,6 +164,45 @@ TOOL_SCHEMAS = [
 ]
 TOOL_NAMES = {t["name"] for t in TOOL_SCHEMAS}
 
+# ---- identity modes -------------------------------------------------------------
+# "agent" (prompt versions m3/v2, archived runs): the agent calls verify_identity with values from
+# the conversation and passes contact_id to every existing-record write.
+# "harness" (prompt version v3): the harness verifies the caller from the task's trusted identity
+# fixture before the first agent turn, like a phone system's caller-ID/OTP step. The session's
+# verified contact is fixed for the call; verify_identity is not offered and write tools carry no
+# contact_id (they bind to the session contact, or fail with identity_not_verified).
+IDENTITY_MODES = ("agent", "harness")
+
+
+def check_identity_mode(identity_mode: str) -> str:
+    if identity_mode not in IDENTITY_MODES:
+        raise ValueError(f"unknown identity_mode {identity_mode!r}")
+    return identity_mode
+
+
+def harness_tool_schemas(schemas: list[dict]) -> list[dict]:
+    """Derive harness-mode schemas: drop verify_identity and the contact_id parameter of every tool."""
+    out = []
+    for schema in schemas:
+        if schema["name"] == "verify_identity":
+            continue
+        schema = deep_copy(schema)
+        params = schema["parameters"]
+        if "contact_id" in params.get("properties", {}):
+            del params["properties"]["contact_id"]
+            params["required"] = [k for k in params.get("required", []) if k != "contact_id"]
+        out.append(schema)
+    return out
+
+
+def identity_bound_tools(schemas: list[dict]) -> set[str]:
+    """Legacy tools that take contact_id: in harness mode they bind to the session contact instead."""
+    return {s["name"] for s in schemas
+            if s["name"] != "verify_identity" and "contact_id" in s["parameters"].get("properties", {})}
+
+
+TOOL_SCHEMAS_V3 = harness_tool_schemas(TOOL_SCHEMAS)
+
 
 class ToolError(Exception):
     pass
@@ -168,13 +211,24 @@ class ToolError(Exception):
 class CRMSandbox:
     """One task's CRM state plus the session the validation layer checks against."""
 
-    def __init__(self, seed: dict, harness: dict, index=None):
+    TOOL_SCHEMAS = TOOL_SCHEMAS  # the legacy (agent-mode) schemas; subclasses set their own
+
+    def __init__(self, seed: dict, harness: dict, index=None, *, identity_mode: str = "agent",
+                 grant_identity: bool = True):
         self.state = deep_copy(seed)
         self.env = harness.get("environment") or {}
         self.fixtures = harness.get("tool_results") or {}
         self.index = index
         self.now = parse_time(seed["snapshot_at"])
+        self.identity_mode = check_identity_mode(identity_mode)
+        legacy = self.TOOL_SCHEMAS
+        schemas = legacy if identity_mode == "agent" else harness_tool_schemas(legacy)
+        self.tool_names = {t["name"] for t in schemas}
+        self.bound_tools = identity_bound_tools(legacy) if identity_mode == "harness" else set()
         self.verified_id = None
+        if identity_mode == "harness" and grant_identity:
+            # The phone system's verification, done once before the agent's first turn.
+            self.verified_id = self._harness_identity()
         self.confirmed = False
         self.no_match_emails: set[str] = set()
         self.checked_slots: set[str] = set()
@@ -182,6 +236,32 @@ class CRMSandbox:
         self.log: list[dict] = []
         self.checkpoint = None
         self.top_k = 3  # BM25 results per search_docs call; Step 14 compares 3 with 5
+
+    # -- session identity ------------------------------------------------------
+
+    @property
+    def session_contact_id(self):
+        """The contact this call is verified as (None = unverified). In harness mode it is fixed
+        for the whole session; in agent mode it is whatever verify_identity last bound."""
+        return self.verified_id
+
+    def _harness_identity(self):
+        """Trusted verification from the task's identity fixture; never from the conversation."""
+        fixture = self.env.get("identity_fixture")
+        if not isinstance(fixture, dict) or fixture.get("verification_succeeds") is not True:
+            return None
+        seeded = next((c for c in self.state["contacts"] if c["id"] == fixture.get("contact_id")), None)
+        if seeded is None or seeded["email"].lower() != str(fixture.get("email", "")).strip().lower():
+            return None
+        return seeded["id"]
+
+    def _call_args(self, name: str, args: dict) -> dict:
+        """Harness mode binds identity-bound writes to the session contact; the agent cannot pass one."""
+        if name not in self.bound_tools:
+            return args
+        if "contact_id" in args:
+            raise TypeError("contact_id is bound by the harness")
+        return {**args, "contact_id": self.verified_id}
 
     # -- conversation hooks ----------------------------------------------------
 
@@ -193,11 +273,11 @@ class CRMSandbox:
     def execute(self, name: str, args: dict) -> dict:
         entry = {"tool": name, "args": args}
         try:
-            if name not in TOOL_NAMES:
+            if name not in self.tool_names:
                 raise ToolError("unknown_tool")
             if not isinstance(args, dict):
                 raise ToolError("invalid_arguments")
-            result = getattr(self, "_" + name)(**args)
+            result = getattr(self, "_" + name)(**self._call_args(name, args))
         except ToolError as err:
             result = {"success": False, "error": str(err)}
             if name in WRITE_TOOLS:

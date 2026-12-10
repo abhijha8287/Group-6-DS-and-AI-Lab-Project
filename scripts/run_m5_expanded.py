@@ -7,6 +7,10 @@ any call and reported separately. Existing episodes are skipped, never overwritt
 
     python3 scripts/run_m5_expanded.py            # run (resumable)
     python3 scripts/run_m5_expanded.py --summary  # summarise saved episodes only
+
+--prompt-version v3 runs the harness-managed identity candidate (single_v3) into its own folder
+(<folder>_v3) with its own freeze and ledger batch names; the default v2 is the archived setting and
+keeps reproducing/resuming the reported M5 runs.
 """
 
 import argparse
@@ -25,7 +29,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from voice_agent.data.development import load_development, validate_task  # noqa: E402
 from voice_agent.models.budget import CostLedger, max_cost_usd  # noqa: E402
 from voice_agent.models.llm import make_client  # noqa: E402
-from voice_agent.pipelines.episode import run_subset  # noqa: E402
+from voice_agent.pipelines.episode import resolve_identity, run_subset  # noqa: E402
 from voice_agent.utils.common import deep_copy, load_env, read_json, write_json  # noqa: E402
 
 MODEL = "gpt-4o-mini-2024-07-18"
@@ -34,6 +38,7 @@ OUT = ROOT / "experiments" / "runs" / "m5_expanded"
 M2 = ROOT / "milestones/M2_dataset"
 APPROVAL = "Srijan, chat: run all Solar cases the runner can simulate (36 unrun cases x 3 reps, ~$0.55 est.)"
 SPEND_CAP = Decimal("3.00")  # hard stop for this script's batches combined
+MODE = "single_v2"  # --prompt-version v3 switches to single_v3
 REPS = (1, 2, 3)
 BATCH_PREFIX = "m5x_"
 LIMITS = {"max_requests": 100, "max_output_tokens": 1200, "max_request_bytes": 64000,
@@ -96,16 +101,21 @@ def freeze(cases, test):
     hashes = {t["id"]: hashlib.sha256(json.dumps(t, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
               for t in cases}
     if path.exists():
-        saved = read_json(path)["scenario_sha256"]
+        frozen = read_json(path)
+        saved = frozen["scenario_sha256"]
         changed = [i for i in hashes if saved.get(i) != hashes[i]]
         if changed:
             raise SystemExit(f"Frozen scenarios changed: {changed}")
+        if frozen["setting"].get("mode", "single_v2") != MODE:
+            raise SystemExit(f"{path} was frozen for mode {frozen['setting']['mode']}, not {MODE}")
         return
+    version, identity_mode = resolve_identity(MODE)
     write_json(path, {"frozen_at_utc": datetime.now(timezone.utc).isoformat(),
                       "held_out_ids": sorted(test & set(hashes)),
                       "rule": "No prompt, guard, gold or setting change between freeze and reporting; "
                               "held-out IDs reported separately and not used for tuning.",
-                      "setting": {"model": MODEL, "mode": "single_v2", "doc": "short", "top_k": 3},
+                      "setting": {"model": MODEL, "mode": MODE, "prompt_version": version,
+                                  "identity_mode": identity_mode, "doc": "short", "top_k": 3},
                       "scenario_sha256": hashes})
 
 
@@ -126,12 +136,15 @@ def run(cases, test, packs):
             ledger = register(BATCH_PREFIX + run_id)
             clients = {role: make_client(role.upper(), budget=ledger) for role in ("agent", "simulator", "judge")}
             try:
-                r = run_subset(replace(pack, seed=seed, scenarios=[t]), [t], "single_v2", clients, run_id=run_id,
+                r = run_subset(replace(pack, seed=seed, scenarios=[t]), [t], MODE, clients, run_id=run_id,
                                out_dir=OUT, log=lambda *_: None, top_k=3)["results"][0]
                 print(f"{run_id}: status={r['status']} crm={r['db_pass']} reward={r['reward']}", flush=True)
             except Exception as err:  # partial record kept by run_subset
                 print(f"{run_id}: ERROR {type(err).__name__}: {err}", flush=True)
-            write_json(OUT / run_id / "cell.json", {"task": t["id"], "rep": rep, "batch": ledger.batch_id,
+            version, identity_mode = resolve_identity(MODE)
+            write_json(OUT / run_id / "cell.json", {"task": t["id"], "rep": rep, "mode": MODE,
+                                                    "prompt_version": version, "identity_mode": identity_mode,
+                                                    "batch": ledger.batch_id,
                                                     "held_out": t["id"] in test, "approval": APPROVAL})
 
 
@@ -177,12 +190,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--business", choices=["solar", "furniture", "dental"], default="solar")
+    ap.add_argument("--prompt-version", choices=["v2", "v3"], default="v2",
+                    help="v3 = harness-managed identity (single_v3), saved in a separate _v3 folder")
     ap.add_argument("--attempt", type=int, default=1, help="new ledger batch names for a rerun; batches are never reused")
     args = ap.parse_args()
-    global OUT, BATCH_PREFIX
+    global OUT, BATCH_PREFIX, MODE
     if args.business != "solar":
         OUT = ROOT / "experiments" / "runs" / f"m5_{args.business}"
         BATCH_PREFIX = f"m5x_{args.business}_" + (f"a{args.attempt}_" if args.attempt > 1 else "")
+    if args.prompt_version == "v3":
+        MODE = "single_v3"
+        OUT = OUT.with_name(OUT.name + "_v3")
+        BATCH_PREFIX = BATCH_PREFIX + "v3_"
     load_env()
     cases, test, packs = load_cases(args.business)
     print(f"{len(cases)} cases, {len(test)} held-out, {len(cases) * len(REPS)} episodes planned", flush=True)

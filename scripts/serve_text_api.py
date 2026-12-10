@@ -7,6 +7,9 @@ Agents:
   oracle      offline, no API key: replays the scenario's expected tool calls (demo/testing)
   single_v2   corrected single agent (needs an LLM provider, see README)
   multi       coordinator + specialists (needs an LLM provider)
+  single_v3, multi_v3
+              the same designs with harness-managed identity (prompt version v3): the scenario's
+              trusted identity fixture verifies the caller before the call; no verify_identity tool
 
     python3 scripts/serve_text_api.py                          # oracle on http://127.0.0.1:8080
     python3 scripts/serve_text_api.py --agent single_v2 --budget-batch <approved-id>   # OpenAI, capped
@@ -40,7 +43,7 @@ from voice_agent.inference.agent import OracleAgent, SingleAgent  # noqa: E402
 from voice_agent.inference.crm import CRMSandbox  # noqa: E402
 from voice_agent.inference.multi_agent import MultiAgent  # noqa: E402
 from voice_agent.inference.retrieval import BM25Index  # noqa: E402
-from voice_agent.pipelines.episode import MAX_CALLER_TURNS, agent_ended_call  # noqa: E402
+from voice_agent.pipelines.episode import MAX_CALLER_TURNS, agent_ended_call, resolve_identity  # noqa: E402
 
 MAX_BODY = 8192
 MAX_SESSIONS = 20
@@ -63,14 +66,18 @@ class Service:
         pack = case_pack(task, self.packs)
         chunks = chunk_knowledge(pack)
         index = BM25Index([c for c in chunks if c["kind"] == "sourced_fact"])
-        sandbox = CRMSandbox(pack.seed, task_views(task)["harness"], index)
+        version, identity_mode = resolve_identity(self.agent_kind)
+        sandbox = CRMSandbox(pack.seed, task_views(task)["harness"], index, identity_mode=identity_mode)
+        verified = sandbox.session_contact_id is not None if identity_mode == "harness" else None
         rules = [c for c in chunks if c["kind"] == "sandbox_rule"]
         if self.agent_kind == "oracle":
             agent = OracleAgent(task)
-        elif self.agent_kind == "multi":
-            agent = MultiAgent(self.client, pack.name, rules, pack.seed["snapshot_at"])
+        elif self.agent_kind in ("multi", "multi_v3"):
+            agent = MultiAgent(self.client, pack.name, rules, pack.seed["snapshot_at"], version,
+                               session_verified=verified)
         else:
-            agent = SingleAgent(self.client, pack.name, rules, pack.seed["snapshot_at"], prompt_version="v2")
+            agent = SingleAgent(self.client, pack.name, rules, pack.seed["snapshot_at"], prompt_version=version,
+                                session_verified=verified)
         greeting = agent.greeting()
         sid = uuid.uuid4().hex[:12]
         with self.lock:
@@ -79,7 +86,8 @@ class Service:
             self.sessions[sid] = {"task": task, "pack": pack, "agent": agent, "sandbox": sandbox,
                                   "turns": [{"type": "agent", "text": greeting}], "last_agent": greeting,
                                   "caller_turns": 0, "ended": False, "lock": threading.Lock()}
-        return {"session_id": sid, "scenario": scenario, "agent": self.agent_kind, "greeting": greeting}
+        return {"session_id": sid, "scenario": scenario, "agent": self.agent_kind,
+                "prompt_version": version, "identity_mode": identity_mode, "greeting": greeting}
 
     def message(self, sid, text):
         s = self.sessions.get(sid)
@@ -189,7 +197,8 @@ def build(agent_kind, budget_batch=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--agent", choices=["oracle", "single_v2", "multi"], default="oracle")
+    parser.add_argument("--agent", choices=["oracle", "single_v2", "multi", "single_v3", "multi_v3"],
+                        default="oracle")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--budget-batch", help="approved cost-ledger batch for paid OpenAI calls")

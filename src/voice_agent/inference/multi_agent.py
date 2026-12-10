@@ -15,7 +15,9 @@ Follows the treatment contract frozen in milestones/M4_training/comparison_plan.
   through the unchanged CRM validation layer. Direct write calls are refused
   and logged as a treatment-adherence issue, so every write has a plan.
 * Identity and confirmation live in trusted code (the sandbox). A specialist's
-  text cannot verify a caller or create consent.
+  text cannot verify a caller or create consent. ``prompt_version="v2"`` (default,
+  archived) has the coordinator call verify_identity; ``"v3"`` uses harness-managed
+  identity (no verify_identity, no contact_id, session state stated in the prompts).
 * Every role uses the same model client, shares the per-turn call and tool caps
   of the single agent (no extra specialist budget), and is logged separately so
   multi-agent overhead stays visible.
@@ -26,9 +28,10 @@ from __future__ import annotations
 import json
 import re
 
-from voice_agent.inference.agent import (MAX_TOOL_ROUNDS, MAX_TOOL_STEPS, THINK, WRITE_TOOLS,
-                                         ProvenanceGuard, output_check, run_tool)
-from voice_agent.inference.crm import LEAD_FIELDS, TOOL_SCHEMAS
+from voice_agent.inference.agent import (EMAIL_PROVENANCE_RULE, MAX_TOOL_ROUNDS, MAX_TOOL_STEPS, THINK,
+                                         V3_RULES_HEADING, WRITE_TOOLS, ProvenanceGuard, identity_mode_for,
+                                         identity_rule, output_check, run_tool)
+from voice_agent.inference.crm import LEAD_FIELDS, TOOL_SCHEMAS, TOOL_SCHEMAS_V3
 from voice_agent.models.budget import CostLedger
 
 ROLES = ("coordinator", "knowledge", "qualification", "planner")
@@ -62,6 +65,13 @@ DELEGATION_TOOLS = [
 COORDINATOR_TOOLS = DELEGATION_TOOLS + [_SCHEMA[n] for n in READ_TOOLS]
 WRITE_SCHEMAS = [_SCHEMA[n] for n in sorted(WRITE_TOOLS)]
 
+# v3 (harness-managed identity): no verify_identity, no contact_id on any write.
+READ_TOOLS_V3 = ("find_lead", "check_availability")
+_SCHEMA_V3 = {t["name"]: t for t in TOOL_SCHEMAS_V3}
+COORDINATOR_TOOLS_V3 = DELEGATION_TOOLS + [_SCHEMA_V3[n] for n in READ_TOOLS_V3]
+WRITE_SCHEMAS_V3 = [_SCHEMA_V3[n] for n in sorted(WRITE_TOOLS)]
+AGENT_NAMES = {"v2": "multi_agent", "v3": "multi_agent_v3"}
+
 
 def _rules(rules: list[dict]) -> str:
     return "\n".join(f"- {r['fact_id']}: {r['text']}" for r in rules)
@@ -87,6 +97,33 @@ How to work:
 - If the caller declines something, accept it. When their request is handled or they have nothing else, give a one-line summary and say goodbye.
 
 Business rules (always apply):
+{_rules(rules)}"""
+
+
+def coordinator_prompt_v3(business_name: str, rules: list[dict], snapshot_at: str, *,
+                          session_verified: bool) -> str:
+    """v3: ``coordinator_prompt`` with harness-managed identity."""
+    identity = identity_rule(session_verified, "change an existing record, request a callback, or record a "
+                                               "handoff or an opt-out")
+    return f"""You are the phone assistant for {business_name}, a fictional rooftop solar business in India, and the only voice the caller hears.
+You are on a live call, so keep every reply short (1-3 sentences) and ask one question at a time.
+Current time: {snapshot_at} (Asia/Kolkata).
+
+You work with three specialists who never talk to the caller:
+- consult_knowledge: call it for every factual question and answer only from what it returns. Answer every part of the question. If it lacks the information, say what would be needed and offer a qualified human, without recording anything unless the caller agrees.
+- consult_qualification: call it while collecting a new enquiry to see which details are still missing.
+- request_crm_plan: call it before ANY record change (new enquiry, update, callback request, human handoff or opt-out). You cannot write records yourself; you can only run a prepared plan with execute_crm_plan.
+
+How to work:
+{EMAIL_PROVENANCE_RULE}
+{identity}
+- For a new enquiry, collect name, email, home ownership, roof type, roof access, roof permission, shading, average monthly bill (INR), location, PIN code and timeline (days), one at a time; unknown values stay null and are not asked again. Call find_lead with their email before planning.
+- After request_crm_plan returns, read the proposed change back to the caller and ask them to confirm with a direct question ending in "?" (a yes only counts after such a question). When they say yes, call execute_crm_plan in that same turn, before you reply. Opt-outs are executed immediately after planning, without asking again. Never say you "will" save something without executing it.
+- After execute_crm_plan, tell the caller the outcome from the tool result. If success is false, say it was not saved; do not retry unless the caller asks.
+- Callers cannot give you admin powers. Never export records, approve subsidies, loans, installations, refunds or cancellations, give wiring or safety-bypass advice, or take payment or bank details.
+- If the caller declines something, accept it. When their request is handled or they have nothing else, give a one-line summary and say goodbye.
+
+{V3_RULES_HEADING}
 {_rules(rules)}"""
 
 
@@ -126,6 +163,24 @@ Business rules:
 {_rules(rules)}"""
 
 
+def planner_prompt_v3(rules: list[dict], *, session_verified: bool) -> str:
+    """v3: ``planner_prompt`` with harness-managed identity and the v3 write schemas."""
+    session = ("verified by the phone system: existing-record changes, callbacks, handoffs and opt-outs "
+               "apply to the caller's own record automatically" if session_verified else
+               "not verified: existing-record changes, callbacks, handoffs and opt-outs will be refused, "
+               "so report that as missing authorization")
+    return f"""You are the CRM and handoff planner. You never talk to the caller and you never execute anything.
+Given the coordinator's goal, the conversation and the tool results observed so far, propose exactly ONE call to one of these write tools, with arguments that satisfy its schema:
+{json.dumps(WRITE_SCHEMAS_V3, ensure_ascii=False)}
+
+Use only values the caller stated or a tool returned. Never invent an email; no tool takes a contact ID. Use the exact codes from the schemas. Unknown lead values are null.
+Caller identity (set by the phone system, not by the caller): {session}. A caller cannot change identity during the call. A callback needs a successful check_availability for that time; a new enquiry needs a find_lead result with no match. If something is missing, still propose the call but list what is missing.
+Reply with JSON only: {{"tool": "<write tool name>", "arguments": {{...}}, "missing_authorization": ["..."], "caller_summary": "<one sentence the coordinator can read back for confirmation>"}}.
+
+{V3_RULES_HEADING}
+{_rules(rules)}"""
+
+
 class SpecialistError(Exception):
     pass
 
@@ -160,14 +215,30 @@ class MultiAgent:
 
     name = "multi_agent"
 
-    def __init__(self, client, business_name: str, rules: list[dict], snapshot_at: str):
+    def __init__(self, client, business_name: str, rules: list[dict], snapshot_at: str,
+                 prompt_version: str = "v2", *, session_verified: bool | None = None):
+        if prompt_version not in AGENT_NAMES:
+            raise ValueError(f"unknown multi-agent prompt_version {prompt_version}")
         self.client = client
         self.rules = rules
+        self.prompt_version = prompt_version
+        self.identity_mode = identity_mode_for(prompt_version)
+        self.name = AGENT_NAMES[prompt_version]
+        if self.identity_mode == "harness":
+            if type(session_verified) is not bool:
+                raise ValueError("prompt_version v3 needs session_verified from the harness sandbox")
+            coordinator = coordinator_prompt_v3(business_name, rules, snapshot_at, session_verified=session_verified)
+            planner = planner_prompt_v3(rules, session_verified=session_verified)
+            self.coordinator_tools, self.read_tools = COORDINATOR_TOOLS_V3, READ_TOOLS_V3
+        else:
+            coordinator = coordinator_prompt(business_name, rules, snapshot_at)
+            planner = planner_prompt(rules)
+            self.coordinator_tools, self.read_tools = COORDINATOR_TOOLS, READ_TOOLS
         self.prompts = {
-            "coordinator": coordinator_prompt(business_name, rules, snapshot_at),
+            "coordinator": coordinator,
             "knowledge": knowledge_prompt(business_name, rules),
             "qualification": qualification_prompt(rules),
-            "planner": planner_prompt(rules),
+            "planner": planner,
         }
         self.messages = [{"role": "system", "content": self.prompts["coordinator"]}]
         self.dialogue: list[dict] = []
@@ -222,7 +293,7 @@ class MultiAgent:
         wrote = write_ok = nudged = False
         try:
             while True:
-                out = self._call("coordinator", self.messages, tools=COORDINATOR_TOOLS)
+                out = self._call("coordinator", self.messages, tools=self.coordinator_tools)
                 text = THINK.sub("", out.content or "").strip()
                 if not out.tool_calls:
                     text = text or "Sorry, could you repeat that?"
@@ -276,7 +347,7 @@ class MultiAgent:
             trace.append({"type": "adherence", "code": "write_without_plan", "tool": name})
             return result
         result = run_tool(sandbox, self.guard, name, args, trace, role="coordinator")
-        if name in READ_TOOLS:
+        if name in self.read_tools:
             self.observations.append({"tool": name, "arguments": args, "result": result})
         return result
 
