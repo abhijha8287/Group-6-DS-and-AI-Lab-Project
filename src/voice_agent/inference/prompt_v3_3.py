@@ -71,8 +71,8 @@ def render(business: str, business_name: str, rules: list[dict], snapshot_at: st
             own.append(f"If the caller states {_UPDATE_IF[business]} → read it back with the exact value from the "
                        f"update_lead schema → ask \"Shall I update your record to that?\" → after a yes, call update_lead. "
                        f"This is a change you can make, not a lookup.")
-        own.append("If the caller needs a review by the team → you can always record one for this caller (create_handoff "
-                   "after a yes). Never say you cannot, or that a step or tool is missing.")
+        own.append("If the caller needs a review by the team and a reason_code fits → you can record it for this caller "
+                   "(create_handoff after a yes). Never say a step or tool is missing.")
         example = _EXAMPLES_VERIFIED[business]
     else:
         caller = (f"# Caller\nThe phone system could not confirm who this caller is. You cannot {b['writes']} for an "
