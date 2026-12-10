@@ -103,6 +103,7 @@ Each scenario holds a caller persona and goal, trusted fixtures, the gold CRM en
 python3 -m unittest discover -s tests       # ~283 tests; voice/Node-only tests skip if tools are missing
 python3 scripts/demo_offline.py             # one full conversation, CRM changes and score
 python3 scripts/demo_offline.py --list      # all 16 scenarios; try --task IN03
+python3 scripts/demo_safety.py              # the validation layer blocking unsafe writes
 ```
 
 Expected end of `demo_offline.py`:
@@ -117,6 +118,10 @@ CRM matches the expected end state exactly: True
 ```
 
 The notebook [`notebooks/01_inference_walkthrough.ipynb`](notebooks/01_inference_walkthrough.ipynb) walks through data → preprocessing → retrieval → outbound gate → a conversation → the safety layer → saved results, with outputs (rebuild with `python3 scripts/build_notebook.py`).
+
+### Browser demo page
+
+`python3 scripts/serve_text_api.py`, then open **http://127.0.0.1:8080/** in Chrome: choose a scenario, play the caller by typing or speaking (Chrome speech-to-text, replies read aloud), and watch each tool call, every blocked write and the CRM change live. Without options it runs the scripted reference agent (offline, free); with `--agent single_v2 --budget-batch <id>` it is the real GPT-4o-mini agent inside a capped batch. The page is `deployment/text_demo/index.html` (one file, no build).
 
 ### Local JSON API
 

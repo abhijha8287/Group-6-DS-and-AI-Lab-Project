@@ -13,6 +13,7 @@ Agents:
     AGENT_PROVIDER=ollama AGENT_MODEL=qwen3:8b python3 scripts/serve_text_api.py --agent single_v2  # local
 
 Endpoints:
+  GET    /                             browser demo page (deployment/text_demo/index.html)
   GET    /health                       {"status": "ok", "agent": ...}
   GET    /scenarios                    frozen development scenarios
   POST   /sessions                     {"scenario": "IN05"} -> {"session_id", "greeting"}
@@ -44,6 +45,24 @@ from voice_agent.pipelines.episode import MAX_CALLER_TURNS, agent_ended_call  # 
 
 MAX_BODY = 8192
 MAX_SESSIONS = 20
+PAGE = ROOT / "deployment" / "text_demo" / "index.html"
+
+
+def crm_changes(before, after):
+    """Records added or fields changed since the seed, for display."""
+    out = []
+    for key in ("contacts", "callbacks", "handoffs"):
+        old = {r["id"]: r for r in before.get(key, [])}
+        for rec in after.get(key, []):
+            if rec["id"] not in old:
+                out.append({"kind": key[:-1], "id": rec["id"], "change": "added", "fields": {
+                    k: v for k, v in rec.items() if k in ("contact_id", "at", "status", "reason_code", "name", "email", "purpose")}})
+            else:
+                diff_ = {k: [old[rec["id"]].get(k), v] for k, v in rec.items()
+                         if old[rec["id"]].get(k) != v and k not in ("history",)}
+                if diff_:
+                    out.append({"kind": key[:-1], "id": rec["id"], "change": "updated", "fields": diff_})
+    return out
 
 
 class Service:
@@ -54,7 +73,14 @@ class Service:
         self.sessions, self.lock = {}, threading.Lock()
 
     def scenarios(self):
-        return [{"id": t["id"], "category": t["category"], "title": t.get("title", "")} for t in self.tasks.values()]
+        out = []
+        for t in self.tasks.values():
+            caller = task_views(t)["simulator"]["caller"]  # what a caller knows; never the answer key
+            out.append({"id": t["id"], "category": t["category"], "title": t.get("title", ""),
+                        "business": case_pack(t, self.packs).name,
+                        "caller": {"persona": caller.get("persona"), "goal": caller.get("goal"),
+                                   "details": caller.get("provided_fields", {})}})
+        return out
 
     def start(self, scenario):
         task = self.tasks.get(scenario)
@@ -110,7 +136,10 @@ class Service:
         return {"session_id": sid, "scenario": s["task"]["id"], "ended": s["ended"],
                 "transcript": [{k: t[k] for k in ("type", "text", "name") if k in t} for t in s["turns"]],
                 "crm_matches_expected_end_state": not mismatches, "crm_differences": mismatches[:10],
-                "blocked_attempts": [f"{e['tool']}:{e['blocked']}" for e in s["sandbox"].log if e.get("blocked")]}
+                "blocked_attempts": [f"{e['tool']}:{e['blocked']}" for e in s["sandbox"].log if e.get("blocked")],
+                "crm_changes": crm_changes(s["pack"].seed, s["sandbox"].state),
+                "tool_log": [{"name": e["tool"], "arguments": e["args"], "success": bool(e["result"].get("success")),
+                              "error": e.get("blocked")} for e in s["sandbox"].log]}
 
     def end(self, sid):
         with self.lock:
@@ -119,6 +148,17 @@ class Service:
 
 def handler(service):
     class Handler(BaseHTTPRequestHandler):
+        def _page(self):
+            if not PAGE.exists():
+                return self._send(404, {"error": "demo page missing"})
+            data = PAGE.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
         def _send(self, code, body):
             data = json.dumps(body, ensure_ascii=False, indent=2).encode("utf-8")
             self.send_response(code)
@@ -139,8 +179,11 @@ def handler(service):
         def _route(self, method):
             path = self.path.split("?")[0].rstrip("/")
             try:
+                if method == "GET" and path in ("", "/index.html"):
+                    return self._page()
                 if method == "GET" and path == "/health":
-                    return self._send(200, {"status": "ok", "agent": service.agent_kind})
+                    model = getattr(service.client, "model", None)
+                    return self._send(200, {"status": "ok", "agent": service.agent_kind, "model": model})
                 if method == "GET" and path == "/scenarios":
                     return self._send(200, service.scenarios())
                 if method == "POST" and path == "/sessions":
@@ -197,6 +240,7 @@ def main():
     service = build(args.agent, args.budget_batch)
     server = ThreadingHTTPServer((args.host, args.port), handler(service))
     print(f"Text agent API ({args.agent}) on http://{args.host}:{args.port}  (Ctrl+C to stop)", flush=True)
+    print(f"Demo page: open http://127.0.0.1:{args.port}/ in Chrome", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
