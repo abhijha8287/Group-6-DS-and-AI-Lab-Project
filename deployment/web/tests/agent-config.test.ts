@@ -1,8 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_AGENT, dispatchMetadata, parseAgent, parseDrafts } from '../lib/agent-config.ts';
+import { BUSINESS_PRESETS } from '../lib/business-presets.ts';
+import { readFileSync } from 'node:fs';
 
 const ready = { ...DEFAULT_AGENT, businessName: 'Northside Studio', knowledge: 'Open Tuesday–Saturday, 10 am–6 pm.' };
+
+test('demo presets match the pilot knowledge and are valid for both engines', () => {
+  assert.deepEqual(BUSINESS_PRESETS.map(agent => agent.id), ['solar', 'dental', 'furniture']);
+  assert.deepEqual(parseDrafts(BUSINESS_PRESETS), BUSINESS_PRESETS);
+  for (const agent of BUSINESS_PRESETS) {
+    const source = new URL(`../../../milestones/M2_dataset/${agent.id}_pilot/knowledge.md`, import.meta.url);
+    assert.equal(agent.knowledge, readFileSync(source, 'utf8'));
+    for (const mode of ['cascade', 'realtime'] as const) {
+      assert.equal(dispatchMetadata(agent, mode).agent.knowledge, agent.knowledge);
+    }
+  }
+});
 
 test('drafts may be incomplete, but a live call needs business information', () => {
   assert.deepEqual(parseAgent(DEFAULT_AGENT), DEFAULT_AGENT);

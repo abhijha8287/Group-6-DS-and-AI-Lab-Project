@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowRight, AudioLines, BookOpen, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, ExternalLink, FileText, Headphones, Layers3, LoaderCircle, LockKeyhole, Menu, Mic, Plus, Radio, Save, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { DEFAULT_AGENT, ENGINES, parseDrafts, type AgentConfig, type Engine } from '../lib/agent-config';
+import { BUSINESS_PRESETS } from '../lib/business-presets';
 
 const VoiceCall = dynamic(() => import('./voice-call'), { ssr: false, loading: () => <div className="loading-call"><LoaderCircle className="spin" /> Preparing your audio controls…</div> });
 const STORAGE_KEY = 'relay.agents.v1';
@@ -12,8 +13,8 @@ type CallRecord = { id: string; agent: string; engine: Engine; startedAt: string
 type Connection = { token: string; serverUrl: string; roomName: string };
 
 export default function Workspace() {
-  const [agents, setAgents] = useState<AgentConfig[]>([{ ...DEFAULT_AGENT }]);
-  const [selected, setSelected] = useState(DEFAULT_AGENT.id);
+  const [agents, setAgents] = useState<AgentConfig[]>(BUSINESS_PRESETS);
+  const [selected, setSelected] = useState(BUSINESS_PRESETS[0].id);
   const [tab, setTab] = useState<Tab>('configuration');
   const [engine, setEngine] = useState<Engine>('cascade');
   const [loaded, setLoaded] = useState(false);

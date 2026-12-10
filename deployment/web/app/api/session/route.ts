@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AccessToken, RoomAgentDispatch, RoomConfiguration, RoomServiceClient, TokenVerifier, TrackSource } from 'livekit-server-sdk';
+import { AccessToken, RoomAgentDispatch, RoomServiceClient, TokenVerifier, TrackSource } from 'livekit-server-sdk';
 import { allowedOrigin, authorizedRoom, BodyTooLarge, parseSession, readBody, readiness } from '../../../lib/session-server.ts';
 
 export const runtime = 'nodejs';
@@ -32,12 +32,12 @@ export async function POST(request: Request) {
   const roomName = `relay-room-${randomUUID()}`;
   const service = new RoomServiceClient(url, key, secret);
   try {
-    await service.createRoom({ name: roomName, maxParticipants: 2, emptyTimeout: 60, departureTimeout: 10 });
+    await service.createRoom({ name: roomName, maxParticipants: 2, emptyTimeout: 60, departureTimeout: 10,
+      agents: [new RoomAgentDispatch({ agentName: 'relay-voice', metadata: JSON.stringify(metadata) })] });
   } catch { return json({ error: 'Unable to create a voice session.' }, 503); }
   try {
     const token = new AccessToken(key, secret, { identity: `caller-${randomUUID()}`, ttl: 240 });
     token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canPublishSources: [TrackSource.MICROPHONE], canSubscribe: true, canPublishData: false });
-    token.roomConfig = new RoomConfiguration({ agents: [new RoomAgentDispatch({ agentName: 'relay-voice', metadata: JSON.stringify(metadata) })] });
     return json({ token: await token.toJwt(), serverUrl: url, roomName });
   } catch {
     try { await service.deleteRoom(roomName); } catch { /* room timeout provides cleanup */ }
