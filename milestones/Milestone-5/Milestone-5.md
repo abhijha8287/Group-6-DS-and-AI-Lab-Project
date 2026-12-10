@@ -430,7 +430,7 @@ See [WORKLOG.md](../../WORKLOG.md#milestone-5-evaluation-and-error-analysis-due-
 | Srijan | Set the M5 scope, supplied the deadline and checker preview, and approved each paid batch. Personally reviewed all 20 relevance labels (3 changed) and the six abstention answers (5 correct, 1 partial, Q17/Q20 relabelled). Under that direction AI tools wrote the code, runs, scripts and drafts. |
 | Abhishek Jha | No separate M5 work inside the 22–26 Nov window. After the review (6 Dec 2026): repository cleanup and README update, seeded random voice-review sample for two listeners, retrieval/scenario-family/voice plots, reconciled voice numbers, offline trace analysis of Realtime write failures, human-adjudication sheets for 90 episodes, and the dated additions to this report (§2.4, §5.1, §7.1, results table). AI-assisted; confirmed by Abhishek. |
 | Sarwar Karim Akhand | Integrated the M4 S1/S3/Q07 policy corrections into both knowledge packs while preserving M5 annotations; evaluated 20 questions and six unanswerable cases; identified Q17/Q20 rationale inconsistencies and documented disputed grounding and action judgments; regenerated the corrected BM25 evaluation and analyzed recall, core-evidence coverage and rankings; validated the corrections with 11 passing offline tests and reproducibility checks; documented findings, limitations and corrected evidence while preserving historical results. [Review](../M5_evaluation/knowledge_base_review.md); [corrected comparison](../M5_evaluation/evidence/retrieval_corrected/comparison.md). Personal contribution confirmed; independent human review and adjudication remain pending. |
-| Omkar Shankar Pawar | M5-specific contribution and human evaluation/judge review pending personal confirmation. |
+| Omkar Shankar Pawar | Helped prepare the M5 slides (`milestones/M5_evaluation/slides.md`) and reviewed and helped edit the M5 report. |
 
 The new generic Relay workspace is a separate local prototype, not the Solar agent evaluated here. Its UI, cascade/Realtime options and offline software checks do not constitute new model-performance evidence. No paid Relay conversation or independent final evaluation is claimed.
 
@@ -441,7 +441,7 @@ The new generic Relay workspace is a separate local prototype, not the Solar age
 | Srijan | 22f3002208 | Srijan | 26 November 2026 |
 | Abhishek Jha | 23f3004013 | A.J. | 6 December 2026 |
 | Sarwar Karim Akhand | 21f1006953 | S.K.A. | 29 November 2026 |
-| Omkar Shankar Pawar | 23f1001898 | Pending personal acknowledgement | Pending |
+| Omkar Shankar Pawar | 23f1001898 | O.S.P. | 10 December 2026 |
 
 Names and roll numbers match the existing M4 acknowledgement record. **No M4 signature is reused as M5 consent.** Sarwar confirmed his contribution and requested his M5 acknowledgement on 29 November 2026; Abhishek and Omkar's acknowledgements remain pending. AI assistants helped with code, analysis and documentation; Srijan's recorded label and abstention reviews were personally carried out, while the later knowledge-base review is AI-assisted and awaits independent human review and adjudication. Whole-team approval is still outstanding; the work sits on the working branch, not on `main`.
 
