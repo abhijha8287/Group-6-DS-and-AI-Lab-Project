@@ -135,7 +135,7 @@ export default function Demo() {
               <p>Please reload the page to try again.</p>
             </div> : <>
               {ended && <p className="demo-ended" role="status"><CheckCircle2 size={16} />Call ended. You can start another one.</p>}
-              <p className="demo-note">Uses your microphone. A call lasts up to 3 minutes and costs a few cents.</p>
+              <p className="demo-note">Uses your microphone. A call lasts up to 3 minutes and costs up to about 40 cents.</p>
               <label className="demo-consent"><input type="checkbox" checked={consent} disabled={connecting || status !== 'ready'} onChange={e => setConsent(e.target.checked)} /><span>I’m happy for what I say to be sent to an AI service to run this call.</span></label>
               <button className="button primary demo-start" disabled={status !== 'ready' || !!missing || connecting} onClick={startCall} aria-describedby="start-hint">
                 {connecting ? <LoaderCircle size={20} className="spin" /> : <Mic size={20} />}{connecting ? 'Starting…' : 'Start call'}{!connecting && <ArrowRight size={18} />}
