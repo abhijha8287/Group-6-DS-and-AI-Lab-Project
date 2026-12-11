@@ -24,6 +24,11 @@ Nothing else needs installing for sections 3–6.
 
 Relay is a local web app for setting up a voice assistant for a business and talking to it through your microphone. It has three ready-made fictional businesses (solar, dental, furniture).
 
+Relay has two pages:
+
+- **http://127.0.0.1:3000** is the simple **Try the demo** page: pick a business (solar, dental or furniture), pick **Returning customer** or **New caller**, read the **Things to try** ideas, tick the one consent box and press **Start call**. During the call you see the live transcript, an **End call** button and **What the agent saved**. It always uses the evaluated v3.3 agent (section 7 below), so it needs `RELAY_EVALUATED_ENABLED=true`; otherwise it says "The demo isn't switched on here" and offers no call button.
+- **http://127.0.0.1:3000/builder** (the **Advanced** link) is the original agent builder described below; it works as before.
+
 **Without a key (configure only):**
 
 1. Install Node 24.
@@ -36,7 +41,7 @@ Relay is a local web app for setting up a voice assistant for a business and tal
    npm run dev
    ```
 
-3. Open **http://127.0.0.1:3000**. You can create and edit agents, add business knowledge, choose an engine (cascade or GPT Realtime) and a voice, and save. The call button stays disabled, and the setup dialog explains why.
+3. Open **http://127.0.0.1:3000/builder**. You can create and edit agents, add business knowledge, choose an engine (cascade or GPT Realtime) and a voice, and save. The call button stays disabled, and the setup dialog explains why.
 
 **With a key (real calls; OpenAI charges apply):**
 
@@ -46,7 +51,7 @@ Relay is a local web app for setting up a voice assistant for a business and tal
    - `OPENAI_API_KEY` in the root `.env`;
    - `deployment/web/.env.local` with `RELAY_VOICE_ENABLED=true` and the local LiveKit values.
 2. From the repository root, run `bash scripts/start_relay_local.sh`. It starts LiveKit, the Python worker (`deployment/relay_agent.py`) and the web app, and writes logs to `.tools/relay/`.
-3. Open **http://127.0.0.1:3000**. Choose the solar, dental or furniture assistant and click **Save changes**.
+3. Open **http://127.0.0.1:3000/builder**. Choose the solar, dental or furniture assistant and click **Save changes**.
 4. Choose an engine, accept the audio-processing consent, click **Start test call** and allow microphone access.
 5. Ask a short question. Use **End call** before switching business or engine. Each call stops after three minutes. That is a time limit, not a spending cap.
 6. Press Ctrl+C in the launch terminal to stop everything.
@@ -58,7 +63,7 @@ What Relay can and cannot do: by default it answers from the business knowledge,
 **Optional: talk to the evaluated agent (mode `evaluated_v3_3`, off by default, costs money per call).** For the solar, dental and furniture assistants, Relay can run the same agent we evaluated: the single GPT Realtime agent with the frozen v3.3 prompt, the per-business CRM tools and the same safety checks (identity set by the phone system, a spoken yes before each write, no invented IDs or emails). It reuses the evaluation code in `scripts/run_m5_realtime.py`; nothing is copied.
 
 1. Add `RELAY_EVALUATED_ENABLED=true` to the root `.env` (read by the worker) **and** to `deployment/web/.env.local`. Optionally set `RELAY_EVALUATED_MODEL=gpt-realtime-2.1-mini` in the root `.env`; the default is `gpt-realtime-2.1`.
-2. Start Relay as above and open the solar, dental or furniture assistant.
+2. Start Relay as above. The easiest way in is the **Try the demo** home page (http://127.0.0.1:3000); the steps below use the builder at `/builder` instead.
 3. Under **Agent version**, choose **Evaluated agent · v3.3**. Only GPT Realtime is offered. Pick a **Caller**: a confirmed demo customer (for example "Confirmed: Anika Demo (C01)") or **Unconfirmed caller**. This stands in for the phone system's caller check.
 4. Start the call. Ask something that needs a write, for example "please stop calling me" or "can I get a callback tomorrow at 11?". The agent must ask you to confirm; say "yes".
 5. The **Saved this call** panel lists the records the agent actually wrote (new enquiries, updates, callbacks, appointments, handoffs, opt-outs). Each call starts from a fresh copy of the demo CRM, and nothing is kept afterwards.

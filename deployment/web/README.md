@@ -6,6 +6,8 @@ A separate Next.js 16 / React 19 application for small businesses to configure a
 
 ## What works
 
+- **Try the demo** home page (`/`, `components/demo.tsx`, logic in `lib/demo.ts`): a plain-language page for visitors. Pick one of the three demo businesses, **Returning customer** (the business's seed contact C01, e.g. Anika for solar) or **New caller** (no contact), see suggested things to say, tick one consent box and start a call. It always requests the evaluated mode (`evaluated_v3_3`), shows the live transcript, an End call button and a **What the agent saved** panel fed by the worker's `relay.saved` attribute. If `GET /api/session` reports voice off, unconfigured or `evaluated: false`, it shows "The demo isn't switched on here" instead of the call button.
+- The builder below moved to **`/builder`** (the **Advanced** link) and is otherwise unchanged.
 - New browser workspaces start with three editable fictional demo agents: SunGrid Rooftop Solar, BrightSmile Dental Studio and UrbanNest Furniture. Their M2 pilot knowledge is a review-pending snapshot, not live business policy; pilot tool actions are not available here. Existing saved drafts are unchanged, and new agents still start blank.
 - Create up to 20 agent drafts; edit names, business information, instructions and greeting.
 - Add plain-text business knowledge; no arbitrary URL crawling or file upload.
@@ -26,7 +28,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open **http://127.0.0.1:3000**. Keep `RELAY_VOICE_ENABLED=false`. Draft creation, knowledge, model selection and saving work without LiveKit or an API key. The setup guide explains why the call button is disabled.
+Open **http://127.0.0.1:3000/builder** (the home page `/` is the Try the demo page, which shows "The demo isn't switched on here" without voice). Keep `RELAY_VOICE_ENABLED=false`. Draft creation, knowledge, model selection and saving work without LiveKit or an API key. The setup guide explains why the call button is disabled.
 
 If port 3000 is occupied:
 
@@ -88,7 +90,7 @@ On this machine, the local voice environment, LiveKit binary and ignored environ
 bash scripts/start_relay_local.sh
 ```
 
-Open **http://127.0.0.1:3000**, choose the solar, dental or furniture assistant, and click **Save changes**. Choose an engine, accept the audio-processing consent, then click **Start test call** and allow microphone access. Start with a short question; use **End call** before switching businesses or engines. Each call has a three-minute limit, not a dollar spending cap. OpenAI charges can apply. Ctrl+C in the launch terminal stops the services; logs are in `.tools/relay/`.
+Open **http://127.0.0.1:3000/builder**, choose the solar, dental or furniture assistant, and click **Save changes**. Choose an engine, accept the audio-processing consent, then click **Start test call** and allow microphone access. Start with a short question; use **End call** before switching businesses or engines. Each call has a three-minute limit, not a dollar spending cap. OpenAI charges can apply. Ctrl+C in the launch terminal stops the services; logs are in `.tools/relay/`.
 
 The launcher uses `OPENAI_API_KEY` from the ignored root `.env` (shell assignment syntax), local-only LiveKit development credentials, and `deployment/web/.env.local`. Do not expose these services publicly. It never starts a call on its own. Existing browser drafts take priority over demo presets; use a fresh browser profile/private window if you want the presets without changing your saved work.
 
