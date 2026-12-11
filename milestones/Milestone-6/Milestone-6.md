@@ -175,7 +175,7 @@ The contribution table for every member across all milestones is in [WORKLOG.md]
 | Name | Roll No. | Signature | Date |
 |---|---|---|---|
 | Srijan | 22f3002208 | Srijan | 10 December 2026 |
-| Abhishek Jha | 23f3004013 | | |
+| Abhishek Jha | 23f3004013 | A.J. | 11 December 2026 |
 | Sarwar Karim Akhand | 21f1006953 | | |
 | Omkar Shankar Pawar | 23f1001898 | | |
 
