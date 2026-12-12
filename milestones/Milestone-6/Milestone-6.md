@@ -177,6 +177,6 @@ The contribution table for every member across all milestones is in [WORKLOG.md]
 | Srijan | 22f3002208 | Srijan | 10 December 2026 |
 | Abhishek Jha | 23f3004013 | A.J. | 11 December 2026 |
 | Sarwar Karim Akhand | 21f1006953 | | |
-| Omkar Shankar Pawar | 23f1001898 | | |
+| Omkar Shankar Pawar | 23f1001898 | Omkar | 12 December 2026 |
 
 Names and roll numbers match the M4 and M5 acknowledgement records. Each member signs for Milestone 6 themselves; no earlier signature is reused. AI assistants helped with code, analysis and documentation.
