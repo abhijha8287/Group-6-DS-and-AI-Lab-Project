@@ -61,6 +61,7 @@ The main guide is the repository [README](../../README.md). This page maps the c
 |---|---|---|
 | Consolidated report (recap of setup, data, model, training, evaluation, inference) | [final/m6_consolidated_report.md](../../final/m6_consolidated_report.md) | ✅ Draft includes the v3.1 results |
 | Contribution log with a table across all milestones | [WORKLOG.md](../../WORKLOG.md#contribution-summary-across-milestones) | 🟡 Srijan's M6 entry remains a draft (hours to fill). Sarwar's original M6 work and dated follow-up are recorded. Some M2 details remain to confirm. |
+| M6 submission acknowledgements | [Original M6 report](../Milestone-6/Milestone-6.md#11-acknowledgement) | ✅ All four are recorded. Sarwar Karim Akhand signed on 13 December 2026. |
 | Final report (structure, citations, consistent numbers) | [final/report.md](../../final/report.md) | 🟡 Markdown includes the v3.1 results and all four final-report acknowledgements. The **PDF** is pending. |
 
 ## Still pending (summary)
@@ -69,9 +70,8 @@ The main guide is the repository [README](../../README.md). This page maps the c
 2. The teammate (not Srijan) re-run of `scripts/reproduce.sh` on the final branch, recorded in REPRODUCIBILITY.md §2.
 3. Upload of the recordings archive and its link (`RECORDINGS_LINK_PENDING`).
 4. Demo video and screenshots (README, user guide).
-5. Sarwar's acknowledgement in the original M6 submission document.
-6. The final report PDF and any outstanding personal contribution confirmations.
-7. Reviewer A's adjudication; a live-model run of the resumable feature.
+5. The final report PDF and any outstanding personal contribution confirmations.
+6. Reviewer A's adjudication and a live-model run of the resumable feature.
 
 ## What was added for M6
 

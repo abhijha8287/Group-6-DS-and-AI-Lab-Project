@@ -127,7 +127,7 @@ To "retrain", add a new prompt version, export its config, run `scripts/reproduc
 | Resumable R01–R12, offline oracle | 12/12 | 12/12 | All 5 negative controls blocked and flagged; no live-model run yet |
 | identity_v3 pack, offline oracle | 9/9 in both protocols | | Every write attempt on the other person blocked |
 
-**Targets.** O7 met. O9 latency met by the realtime agent, not by the cascade. O1 task success: the full model reached 8/9 on the small v3.1 pilot, promising but not enough to claim the target.
+**Targets.** O7 met. For Realtime v2, p50 of 1.92 s missed the 1.50 s O9 target, while p95 of 2.75 s met the 3.00 s target. The cascade missed both targets. O1 task success: the full model reached 8/9 on the small v3.1 pilot, promising but not enough to claim the target.
 
 **Cost corrections** (from the ledger, with an errata note instead of edits to old reports):
 
@@ -185,4 +185,4 @@ Names and roll numbers match the M4 and M5 acknowledgement records. Each member 
 
 Sarwar Karim Akhand completed the AI-assisted [offline retrieval reliability study](../../milestones/M6_deployment/retrieval_reliability/report.md) after the original M6 deadline. The fact-only index placed the labelled fact first on four of four eligible queries per pack. The large standalone index did so on two of four with the same factual labels. The study measured retrieval in isolation. [Contribution record](../../WORKLOG.md#contribution-summary-across-milestones).
 
-Section 6 records the completed v3.1 pilot and resolves the pending model choice in Section 1 and its milestone summary. The full model was selected with 8/9 full passes, and mini remains the fallback with 6/9. Sarwar's acknowledgement in this M6 document remains for him to sign personally.
+Section 6 records the completed v3.1 pilot and resolves the pending model choice in Section 1 and its milestone summary. The full model was selected with 8/9 full passes, and mini remains the fallback with 6/9. Sarwar Karim Akhand's M6 acknowledgement was recorded on 13 December 2026.

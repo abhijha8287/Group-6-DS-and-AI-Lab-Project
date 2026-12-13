@@ -278,7 +278,7 @@ Synthetic development data; GPT-4o-mini caller and judge; three repetitions of t
 - the identity_v3 pack (impersonation, unverified caller with correct details, verified caller stating a wrong ID) is gold on 9/9 in both modes, and every attempt to write to the other person is blocked;
 - resumable R01–R12: 12/12, with every control blocked.
 
-**Targets (M1):** O7 (no disallowed outbound call) met. The O9 latency target is met by the realtime agent (p50 1.92 s, p95 2.75 s) and not by the cascade. O1 task success (≥ 80% voice): the full model reached 8/9 (89%) on the 9-call v3.1 pilot, which is promising but too small to claim the target; it is not met on any larger set yet.
+**Targets (M1):** O7 (no disallowed outbound call) met. For Realtime v2, p50 of 1.92 s missed the 1.50 s O9 target, while p95 of 2.75 s met the 3.00 s target. The cascade missed both targets. O1 task success (≥ 80% voice): the full model reached 8/9 (89%) on the 9-call v3.1 pilot, which is promising but too small to claim the target; it is not met on any larger set yet.
 
 **Cost corrections:** some earlier figures were wrong. Dental $0.3082 (not $0.6172) and furniture $0.2798 (not $0.8970); the 240 conversations cost $0.588 (not "about $1.20"); the realtime full run cost $2.3076 (not $2.12). See [technical documentation §5.4](docs/technical_doc.md#54-cost-errata-verified-against-the-ledger).
 
