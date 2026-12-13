@@ -28,7 +28,7 @@ The main guide is the repository [README](../../README.md). This page maps the c
 | Item | Where | Status |
 |---|---|---|
 | Overview, key features, architecture diagram | README §1–2; [docs/overview.md](../../docs/overview.md) | ✅ |
-| Results summary and whether targets were met | README §9 | ✅ v3 pilot included. 🟡 v3.1 numbers pending |
+| Results summary and whether targets were met | README §9 | ✅ v3 pilot, v3.1 pilot and frozen v3.3 on untouched tasks (human-reviewed grades) |
 | Setup (Python, hardware, venv, requirements; pinned) | README §3–4; `requirements.txt` (standard library only); `requirements-voice.txt` (pinned, now includes `aiohttp`) | ✅ |
 | Env vars, `.env.example`, API keys | README §4, [`.env.example`](../../.env.example), `deployment/web/.env.example` | ✅ |
 | Dataset source, format, preprocessing, sample data | README §5; [technical_doc §2](../../docs/technical_doc.md#2-data-pipeline) | ✅ |
@@ -59,13 +59,13 @@ The main guide is the repository [README](../../README.md). This page maps the c
 
 | Item | Where | Status |
 |---|---|---|
-| Consolidated report (recap of setup, data, model, training, evaluation, inference) | [final/m6_consolidated_report.md](../../final/m6_consolidated_report.md) | ✅ draft (v3.1 placeholders) |
+| Consolidated report (recap of setup, data, model, training, evaluation, inference) | [final/m6_consolidated_report.md](../../final/m6_consolidated_report.md) | ✅ draft (v3.3 results in) |
 | Contribution log with a table across all milestones | [WORKLOG.md](../../WORKLOG.md#contribution-summary-across-milestones) | 🟡 Srijan's M6 entry is a draft (hours to fill); Sarwar's M6 entry and some M2 details "to confirm" |
-| Final report (structure, citations, consistent numbers) | [final/report.md](../../final/report.md) | 🟡 Markdown restructured to the required outline; v3.1 numbers, signatures and the **PDF** are pending |
+| Final report (structure, citations, consistent numbers) | [final/report.md](../../final/report.md) | 🟡 Markdown restructured to the required outline; v3.3 results in; signatures and the **PDF** are pending |
 
 ## Still pending (summary)
 
-1. v3.1 pilot results and the choice between mini and the full model. Placeholders are marked `TODO v3.1 pilot results` in the README, docs, consolidated report and final report.
+1. ~~v3.1 pilot results and the model choice~~ done: `gpt-realtime-2.1` with frozen v3.3, chosen on untouched tasks (13 Dec 2026).
 2. The teammate (not Srijan) re-run of `scripts/reproduce.sh` on the final branch, recorded in REPRODUCIBILITY.md §2.
 3. Upload of the recordings archive and its link (`RECORDINGS_LINK_PENDING`).
 4. Demo video and screenshots (README, user guide).

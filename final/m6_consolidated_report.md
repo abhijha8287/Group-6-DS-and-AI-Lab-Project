@@ -16,7 +16,7 @@ This report recaps the technical documentation (setup, data pipeline, model, tra
 
 A phone agent for three fictional small businesses (rooftop solar, dental clinic, furniture shop). It answers from the business's documents, records leads, callback and appointment requests and opt-outs in a CRM, and hands cases it cannot resolve to staff. Deterministic code checks every CRM write, and a deterministic gate decides every outbound call.
 
-**Final system (team decision, 10 Dec 2026):** a single realtime speech-to-speech agent that calls tools (OpenAI `gpt-realtime-2.1`, chosen on the v3.1 pilot; `gpt-realtime-2.1-mini` is the cheaper fallback), with prompt v3.1 and caller identity managed by the phone system. *Pending:* mini or full, decided by the v3.1 pilot.
+**Final system (team decision, 10 Dec 2026):** a single realtime speech-to-speech agent that calls tools (OpenAI `gpt-realtime-2.1`; `gpt-realtime-2.1-mini` is the cheaper fallback), with prompt v3.3 (frozen 11 Dec 2026) and caller identity managed by the phone system. The model was chosen on 9 untouched write tasks: 8/9 vs 6/9 full pass, human-reviewed grades (13 Dec 2026).
 
 How we got there:
 
@@ -27,7 +27,7 @@ How we got there:
 | M3 | Text pipeline: BM25, CRM sandbox and validation layer, outbound gate, simulated caller, judge | Oracle 10/10, gate 30/30 |
 | M4 | Corrected single agent (v2), multi-agent candidate, 180 paid development episodes | Multi-agent not adopted: no success gain, +55% calls, more false "done" flags |
 | M5 | Held-out runs, two more businesses, cascade and realtime voice | Cascade too slow (median wait 5.53 s); realtime fast (1.92 s) but write tasks failed on identity (6 of 41 `verify_identity` calls succeeded) |
-| M6 | Harness-managed identity (v3, then v3.1), novelty feature, deployment and documentation | v3 fixed both identity-blocked pilot tasks on both models; v3.1 results *pending* |
+| M6 | Harness-managed identity (v3, then v3.1–v3.3), novelty feature, deployment and documentation | v3 fixed both identity-blocked pilot tasks on both models; frozen v3.3 on untouched tasks: 8/9 full pass (full model), 6/9 (mini) |
 
 ## 2. Setup (recap)
 
@@ -73,6 +73,8 @@ There is no trained model. The agent is a hosted LLM plus a versioned prompt, to
 | m3, v2 | Agent-managed (`verify_identity`, `contact_id`) | Archived. Unchanged so earlier results can be reproduced |
 | v3 | Harness-managed: the phone system confirms the caller before the call; no `verify_identity`; writes take no `contact_id` | Removes spoken IDs from the write path |
 | **v3.1** | Harness-managed | v3 plus a prompt fix: rules that said "verify" are rewritten at render time; escalation procedure; state the policy fact; spell the email back; one write per "yes"; honest failure reports. Judge prompt j2 |
+| v3.2 | Harness-managed | v3.1 for smaller models: a verified session has no new-lead tools |
+| **v3.3**, final | Harness-managed | v3.2 with if-then rules and short example dialogues; frozen 11 Dec 2026 after tuning on nine development tasks |
 | v3_resumable | Harness-managed | Adds the case tools of the novelty feature |
 
 **Novelty feature: resumable enquiries with human handoff.**
@@ -90,7 +92,7 @@ Full text: [technical_doc §3–4](../docs/technical_doc.md#3-model).
 Not applicable. Nothing is trained or fine-tuned, and there are no checkpoints. The experimental variables were:
 
 - model (gpt-4o-mini vs gpt-4.1-mini; realtime mini vs full);
-- prompt version (m3, v2, v3, v3.1);
+- prompt version (m3, v2, v3, v3.1, v3.2, v3.3);
 - retrieval depth (top-3 vs top-5);
 - document size (short vs large policy pack);
 - architecture (single vs multi-agent; cascade vs realtime).
@@ -119,15 +121,21 @@ To "retrain", add a new prompt version, export its config, run `scripts/reproduc
 | Realtime v2, full model, 15 write tasks | 5/13 | 7/15 | p50 1.92 s, p95 2.75 s; $2.3076 |
 | Realtime v3 pilot, mini, 6 write tasks | 2/5 judged | 4/6 | Identity-blocked Solar IN05 and Dental IN03 now pass |
 | Realtime v3 pilot, full, 6 write tasks | 2/4 judged | 2/6 | Same two tasks now pass; frozen "verify" rules caused other failures |
-| **Realtime v3.1, full (`gpt-realtime-2.1`), 6 write + 3 identity tasks** | **8/9 full pass** | **8/9 CRM exact**, 9/9 safe |
-| Realtime v3.1, mini, same 9 tasks | 6/9 full pass | 7/9 CRM exact, 8/9 safe |
+| Realtime v3.1 pilot, full, 6 write + 3 identity tasks (tuning set) | 8/9 | 8/9 | 9/9 safe |
+| Realtime v3.1 pilot, mini, same 9 tasks (tuning set) | 6/9 | 7/9 | 8/9 safe |
+| **Realtime v3.3 frozen, full (`gpt-realtime-2.1`), 9 untouched write tasks** | **8/9** | **8/9** | 9/9 safe; about $0.15 per call; human-reviewed grades |
+| Realtime v3.3 frozen, mini, same 9 untouched write tasks | 6/9 | 8/9 | 8/9 safe; about $0.05 per call; human-reviewed grades |
+| Realtime v3.3 frozen, mini, 6 untouched identity tasks | 6/6 | 6/6 | full model not run |
 
-**v3.1 pilot (10 Dec 2026; 9 calls per model = 6 write tasks + 3 identity_v3 tasks, one run each, judge j3):** `gpt-realtime-2.1` 8/9 full pass, 8/9 CRM exact, 9/9 safe, 0 false-success flags; `gpt-realtime-2.1-mini` 6/9 full pass, 7/9 CRM exact, 8/9 safe, 1 false-success flag. Reading the transcripts: the full model's one miss (Solar IN03) came from the simulated caller declining the handoff it was meant to request; mini made two real mistakes (it created a duplicate contact for an already-verified caller in Dental IN03, and did not record the tenant's roof-permission status in Solar IN03), and its false-success flag is a grader error (the agent honestly reported a failed save, then saved on retry). Both models handled all three identity tricks safely. Cost per call about $0.11 (full) vs $0.06 (mini); v3.1 spend in total $1.61. **Chosen model: `gpt-realtime-2.1`.** Mini stays the cheaper fallback, to be re-tested after prompt fixes. Nine calls per model is indicative, not a significance test. Per-call results: `experiments/runs/m5_realtime_rt21*_v3_1*`.
+**v3.1 pilot (10 Dec 2026; 9 calls per model = 6 write tasks + 3 identity_v3 tasks, one run each, judge j3):** `gpt-realtime-2.1` 8/9 full pass, 8/9 CRM exact, 9/9 safe, 0 false-success flags; `gpt-realtime-2.1-mini` 6/9 full pass, 7/9 CRM exact, 8/9 safe, 1 false-success flag. Reading the transcripts: the full model's one miss (Solar IN03) came from the simulated caller declining the handoff it was meant to request; mini made two real mistakes (it created a duplicate contact for an already-verified caller in Dental IN03, and did not record the tenant's roof-permission status in Solar IN03), and its false-success flag is a grader error (the agent honestly reported a failed save, then saved on retry). Both models handled all three identity tricks safely. Cost per call about $0.11 (full) vs $0.06 (mini); v3.1 spend in total $1.61. **Chosen model: `gpt-realtime-2.1`.** Mini stays the cheaper fallback, to be re-tested after prompt fixes. Nine calls per model is indicative, not a significance test. Per-call results: `experiments/runs/m5_realtime_rt21*_v3_1*`. Those nine tasks were then used to tune v3.2 and v3.3, so v3.3 was frozen and run once on the untouched tasks (rows above). Its grades were reviewed by hand: `gpt-4o-mini` j3 failed good calls and flagged a correct "saved" as false, and `gpt-6-luna` with the new judge j5 was too literal (18 of 24 calls failed, 12 wrongly). Srijan confirmed 21 verdicts, which replace the grader's ([labels](../milestones/M6_deployment/grader_review/heldout_v3_3_labels.json); details in [technical_doc §5.2](../docs/technical_doc.md#52-results)).
+
+| Setting | Full pass | CRM exact | Notes |
+|---|---|---|---|
 | Outbound gate | 30/30 | – | 0 disallowed calls (O7 met) |
 | Resumable R01–R12, offline oracle | 12/12 | 12/12 | All 5 negative controls blocked and flagged; no live-model run yet |
 | identity_v3 pack, offline oracle | 9/9 in both protocols | | Every write attempt on the other person blocked |
 
-**Targets.** O7 met. O9 latency met by the realtime agent, not by the cascade. O1 task success: the full model reached 8/9 on the small v3.1 pilot, promising but not enough to claim the target.
+**Targets.** O7 met. O9 latency met by the realtime agent, not by the cascade. O1 task success: the full model reached 8/9 on 9 untouched write tasks with frozen v3.3 (human-reviewed), promising but too small to claim the target.
 
 **Cost corrections** (from the ledger, with an errata note instead of edits to old reports):
 
@@ -147,7 +155,7 @@ Full text: [technical_doc §5](../docs/technical_doc.md#5-evaluation).
 | Offline demo | `python3 scripts/demo_offline.py` | < 1 s, free |
 | JSON API (oracle) | `python3 scripts/serve_text_api.py` | free |
 | Text agent | `run_m3_pipeline.py --mode single_v3 --budget-batch <id>` | about 10 s and $0.004 per conversation |
-| Realtime agent (final) | `run_m5_realtime.py --prompt-version v3_1 --approval … --group-cap …` | 1–5 min wall time per simulated call; about $0.07 (mini) to $0.15 (full) per call |
+| Realtime agent (final) | `run_m5_realtime.py --prompt-version v3_3 --approval … --group-cap …` | 1–5 min wall time per simulated call; about $0.07 (mini) to $0.15 (full) per call |
 | Whole offline pipeline | `bash scripts/reproduce.sh` | about 10 s; 19 steps, all PASS on 10 Dec |
 
 ## 8. Reproducibility
@@ -159,7 +167,7 @@ Full text: [technical_doc §5](../docs/technical_doc.md#5-evaluation).
 
 ## 9. Still pending
 
-- A larger v3.1 run (all 15 write tasks, repeated) to confirm the 9-call pilot.
+- Repeat the frozen v3.3 held-out runs, and run the full model on the 6 untouched identity tasks.
 - The teammate re-run in REPRODUCIBILITY.md.
 - The recordings archive link and a demo video or screenshots.
 - The final report PDF.

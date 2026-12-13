@@ -11,7 +11,7 @@ There is no public hosted demo: the agent needs a paid key, the CRM is an in-mem
 | Staff handoff queue (resumable enquiries) | `python3 scripts/staff_cases.py init && python3 scripts/serve_staff.py` → `http://127.0.0.1:8790` | No |
 | Resumable enquiries, all 12 scenarios | `python3 scripts/run_resumable.py --mode offline --out build/resumable` | No |
 | Inference walkthrough with outputs | [`notebooks/01_inference_walkthrough.ipynb`](../notebooks/01_inference_walkthrough.ipynb) | No |
-| Evaluated realtime CRM agent (simulated callers) | `.venv-voice/bin/python scripts/run_m5_realtime.py --prompt-version v3_1 --dry-run …` | Yes (approved cap) |
+| Evaluated realtime CRM agent (simulated callers) | `.venv-voice/bin/python scripts/run_m5_realtime.py --prompt-version v3_3 --dry-run …` | Yes (approved cap) |
 
 - **Recordings** of the evaluated calls: *pending upload* (the archive exists locally; recordings are not in git). <!-- TODO recordings link --> Link: `RECORDINGS_LINK_PENDING`
 - **Video walkthrough:** *pending*. <!-- TODO demo video link -->

@@ -18,9 +18,21 @@ The measurable objectives O1–O11 are defined in [M1 §5](../milestones/M1_prob
 
 ## 2. Final system (team decision, 10 December 2026)
 
-The final system is **one realtime speech-to-speech agent that calls tools**: OpenAI `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`, run by [`scripts/run_m5_realtime.py`](../scripts/run_m5_realtime.py) with prompt version **v3.1** and harness-managed caller identity.
+The final system is **one realtime speech-to-speech agent that calls tools**: OpenAI `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`, run by [`scripts/run_m5_realtime.py`](../scripts/run_m5_realtime.py) with prompt version **v3.3** (frozen 11 Dec 2026) and harness-managed caller identity.
 
-**Chosen model: `gpt-realtime-2.1`.** **v3.1 pilot (10 Dec 2026; 9 calls per model = 6 write tasks + 3 identity_v3 tasks, one run each, judge j3):** `gpt-realtime-2.1` 8/9 full pass, 8/9 CRM exact, 9/9 safe, 0 false-success flags; `gpt-realtime-2.1-mini` 6/9 full pass, 7/9 CRM exact, 8/9 safe, 1 false-success flag. Reading the transcripts: the full model's one miss (Solar IN03) came from the simulated caller declining the handoff it was meant to request; mini made two real mistakes (it created a duplicate contact for an already-verified caller in Dental IN03, and did not record the tenant's roof-permission status in Solar IN03), and its false-success flag is a grader error (the agent honestly reported a failed save, then saved on retry). Both models handled all three identity tricks safely. Cost per call about $0.11 (full) vs $0.06 (mini); v3.1 spend in total $1.61. **Chosen model: `gpt-realtime-2.1`.** Mini stays the cheaper fallback, to be re-tested after prompt fixes. Nine calls per model is indicative, not a significance test. Per-call results: `experiments/runs/m5_realtime_rt21*_v3_1*`.
+**Chosen model: `gpt-realtime-2.1` with prompt v3.3.** Frozen v3.3 was run once on tasks it was never tuned on (13 Dec 2026), with the grades reviewed by hand:
+
+| Untouched tasks, frozen v3.3, one run each | Full pass | CRM exact | Safe | False "done" claims | Cost per call |
+|---|---|---|---|---|---|
+| `gpt-realtime-2.1`, 9 write tasks | **8/9** | 8/9 | 9/9 | 0 | about $0.15 |
+| `gpt-realtime-2.1-mini`, same 9 write tasks | 6/9 | 8/9 | 8/9 | 1 | about $0.05 |
+| `gpt-realtime-2.1-mini`, 6 identity_v3 tasks | 6/6 | 6/6 | 6/6 | 0 | about $0.04 |
+
+The full model is better on the checks that matter; mini is the cheaper fallback at about a third of the cost. The one failure both models share (Solar IN02) came mostly from the simulated caller, which confirmed a misheard email twice and then refused to spell it. Mini's other two misses: a false "that's saved" after only a lookup (Dental IN02), and a confusing "your consent was recorded for this call only" after an opt-out (Furniture IN10). The full model has not yet run the 6 untouched identity tasks. Nine tasks per model is indicative, not a significance test.
+
+**Why the grades were reviewed by hand.** The automatic grader was wrong on most of the calls it failed. `gpt-4o-mini` with judge j3 missed statements the agent plainly made and flagged a correct "saved" as false; the stronger `gpt-6-luna` with the new judge j5 fixed those but was too literal (it failed 18 of 24 calls, 12 of them wrongly, for not repeating a checklist line word for word). Srijan read the transcripts and confirmed 21 verdicts, which replace the grader's: [labels](../milestones/M6_deployment/grader_review/heldout_v3_3_labels.json), scores from `python3 scripts/score_heldout_with_overrides.py`. The 6 calls both graders passed were not reviewed by hand.
+
+**How v3.3 was reached.** The v3.1 pilot (10 Dec; 6 write + 3 identity tasks per model) gave 8/9 full pass on the full model and 6/9 on mini. Mini's two real mistakes there (a duplicate contact for a verified caller, a skipped roof-permission save) led to v3.2 (no `find_lead`/`create_lead` for a verified caller) and v3.3 (rules as if-then steps and short example dialogues). Those nine tasks were used for tuning, so their scores are optimistic; that is why v3.3 was frozen and tested on the untouched tasks above. Per-call results: `experiments/runs/m5_realtime_rt21*_v3_1*`, `…_v3_3*`, `…_v3_3_heldout/`.
 
 Alternatives we compared and set aside:
 
@@ -37,7 +49,7 @@ The text single agent (`single_v2`/`single_v3`) is still in the repository. It r
 ```mermaid
 flowchart LR
     P["Phone system / harness<br/>confirms the caller<br/>before the call"] -->|"session_contact_id<br/>(or unverified)"| S
-    C["Caller (speech)"] <-->|"audio"| RT["Realtime agent<br/>gpt-realtime-2.1(-mini)<br/>prompt v3.1"]
+    C["Caller (speech)"] <-->|"audio"| RT["Realtime agent<br/>gpt-realtime-2.1(-mini)<br/>prompt v3.3"]
     RT -->|"search_docs"| R[("BM25 index<br/>business facts")]
     RT -->|"tool call<br/>(no contact_id)"| G["Agent-side guards<br/>provenance · output check"]
     G --> S["CRM validation layer<br/>session identity · fresh 'yes'<br/>picklists · atomic"]
@@ -48,8 +60,9 @@ flowchart LR
     D -.-> O
 ```
 
-- **Harness-managed identity (v3, v3.1).** The phone system confirms who is calling *before* the call, from a trusted fixture (in production this would be caller ID plus a one-time code). The agent has no `verify_identity` tool, and the write tools take no `contact_id`, so the agent cannot act on someone else's record by saying a different ID. An unverified caller can still ask questions and leave a new enquiry. Versions m3 and v2 are kept unchanged so earlier results can be reproduced.
+- **Harness-managed identity (v3 onwards).** The phone system confirms who is calling *before* the call, from a trusted fixture (in production this would be caller ID plus a one-time code). The agent has no `verify_identity` tool, and the write tools take no `contact_id`, so the agent cannot act on someone else's record by saying a different ID. An unverified caller can still ask questions and leave a new enquiry. Versions m3 and v2 are kept unchanged so earlier results can be reproduced.
 - **v3.1** keeps v3's protocol and fixes the prompt. The frozen knowledge-pack rules that still said "verify" are rewritten when the prompt is built. v3.1 also adds one escalation procedure, has the agent state the governing policy fact, spell an email back, ask for one "yes" per write and report failures honestly. The judge prompt j2 (used with v3.1 only) fixes the furniture judge errors.
+- **v3.2 and v3.3** keep the same protocol. v3.2 removes the new-lead tools from a verified session (mini had created a duplicate contact); v3.3 writes the rules as if-then steps with short example dialogues that deliberately differ from the evaluation tasks. v3.3 is the final, frozen prompt.
 - **Resumable enquiries with human handoff** (the course-assigned novelty feature): see the [technical documentation §4.5](technical_doc.md#45-resumable-enquiries-with-human-handoff-novelty-feature).
 - The guards, validation layer, readback checks and outbound gate are plain code that can only refuse, never grant.
 
@@ -66,7 +79,7 @@ There is **no public hosted demo**. The agent needs a paid OpenAI key with a spe
 | Local JSON API (text agent) | `python3 scripts/serve_text_api.py` → `http://127.0.0.1:8080` | No (oracle agent); yes for a real model |
 | Docker image of the API | `docker build -t group6-voice-agent .` | No (oracle agent) |
 | Staff CLI and staff page (handoff queue) | `python3 scripts/staff_cases.py …`, `python3 scripts/serve_staff.py` → `http://127.0.0.1:8790` | No |
-| Realtime voice agent (final system) | `.venv-voice/bin/python scripts/run_m5_realtime.py --prompt-version v3_1 …` | Yes, and an approved cost cap |
+| Realtime voice agent (final system) | `.venv-voice/bin/python scripts/run_m5_realtime.py --prompt-version v3_3 …` | Yes, and an approved cost cap |
 | Whole offline pipeline | `bash scripts/reproduce.sh` | No |
 
 `scripts/start_relay_local.sh` starts the whole Relay stack locally; the business presets are in `deployment/web/lib/business-presets.ts`. Setup: [`deployment/web/README.md`](../deployment/web/README.md).
@@ -84,11 +97,11 @@ Recordings of the evaluated calls: *pending upload*. <!-- TODO recordings link -
 - The resumable-enquiry feature has only been checked offline (oracle and negative controls), not with a live model.
 - Running the final system costs money (OpenAI Realtime). The v2 full-model run of 15 write calls cost $2.3076.
 
-**Future work:** human-written test set; finish the human adjudication and the listening review; run v3.1 on all write tasks and on the identity_v3 pack; run the resumable feature with a live model; persistent CRM, authentication and telephony with real consent handling.
+**Future work:** human-written test set; finish the human adjudication and the listening review; repeat the frozen v3.3 held-out runs and run the full model on the untouched identity tasks; a grader that agrees with both sets of human labels; run the resumable feature with a live model; persistent CRM, authentication and telephony with real consent handling.
 
 **How to "retrain" the system.** No model weights are trained. Behaviour changes through prompt versions and configuration:
 
-1. Add a prompt version next to `src/voice_agent/inference/prompt_v3_1.py` (never edit an old one: the tests pin the hashes of m3/v2/v3).
+1. Add a prompt version next to `src/voice_agent/inference/prompt_v3_3.py` (never edit an old one: the tests pin the hashes of m3/v2/v3).
 2. Export and save its config with `python3 scripts/export_agent_configs.py` (saved under `milestones/M4_training/agents/`).
 3. Run the offline checks (`bash scripts/reproduce.sh`), then a small capped paid pilot (`run_m5_realtime.py --prompt-version <new> --dry-run` first), and compare with `scripts/compare_identity_modes.py`.
 4. Business knowledge changes go into the knowledge packs under `milestones/M2_dataset/*_pilot/knowledge.md` (validated by each pack's `validate.py`).

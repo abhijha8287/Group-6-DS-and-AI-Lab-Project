@@ -52,9 +52,10 @@ No model is trained. The "model" is a hosted LLM plus a versioned prompt, tool s
 
 | Role | Model | Notes |
 |---|---|---|
-| **Final agent** (speech-to-speech) | `gpt-realtime-2.1` (mini as fallback) | Chosen on the v3.1 pilot: 8/9 vs 6/9 full pass |
+| **Final agent** (speech-to-speech) | `gpt-realtime-2.1` (mini as fallback), prompt v3.3 | Chosen on 9 untouched write tasks with frozen v3.3: 8/9 vs 6/9 full pass (human-reviewed grades) |
 | Text agent (demo, API, text evaluations) | `gpt-4o-mini-2024-07-18` (also tried `gpt-4.1-mini-2025-04-14`, local `qwen3:8b`) | `single_v2` / `single_v3`; `multi` / `multi_v3` |
-| Simulated caller and judge | `gpt-4o-mini-2024-07-18` | Judge prompt j1 (archived runs), j2 (v3.1 runs only) |
+| Simulated caller and judge | `gpt-4o-mini-2024-07-18` | Judge prompt j1 (archived runs), j2 (first v3.1 runs), j3 (v3.1 r2 onwards, v3.2, v3.3) |
+| Re-grade judge (optional) | `gpt-6-luna` (reasoning effort low) | Judge prompt j5 (13 Dec 2026): j3 plus evidence checks in code. Too literal on ordinary calls, so v3.3 held-out grades use human overrides (§5.2) |
 | Caller speech in realtime runs | `gpt-4o-mini-tts` | G.711 µ-law 8 kHz phone audio |
 | Transcription | `gpt-transcribe` (realtime input transcription and cascade); `whisper-1` (M4 speech comparison) | |
 | Cascade replies | `gpt-4o-mini-tts`; `tts-1` in M4 | Compared alternative only |
@@ -68,6 +69,8 @@ No model is trained. The "model" is a hosted LLM plus a versioned prompt, tool s
 | v2 | agent-managed (`verify_identity`, `contact_id` on writes) | M4 corrected agent: provenance guard, output check |
 | v3 | harness-managed: no `verify_identity`, no `contact_id` | Harness confirms the caller before the call (commit `c586010`) |
 | v3.1 (`v3_1`) | harness-managed | v3 plus a prompt fix (commit `d2bfe11`): frozen rules that still said "verify" are rewritten at render time, with a check that the prompt never contains "verify"/"verification"; one escalation procedure; state the policy fact; spell the email back; one write per "yes"; honest failure reporting. Judge prompt j2 |
+| v3.2 (`v3_2`) | harness-managed | v3.1 for smaller models: a verified session has no `find_lead`/`create_lead` (mini had created a duplicate contact for a verified caller) |
+| **v3.3 (`v3_3`)**, final | harness-managed | v3.2 with the rules as if-then steps and one or two short example dialogues per business that deliberately differ from the evaluation tasks. Frozen 11 Dec 2026 after tuning on nine development tasks; evaluated on the untouched ones |
 | v3_resumable | harness-managed | v3 plus the case tools of the novelty feature |
 
 m3, v2 and v3 are byte-identical to their archived versions (hashes pinned in `tests/test_prompt_v3_1.py`), so earlier results can be reproduced.
@@ -143,8 +146,11 @@ A judge verdict that is incomplete counts as an error. It is not counted as a pa
 | Realtime v2, mini, 30 pilot calls | 12/26 | write 3/15 | 19/26 | 7 | M5 |
 | **Realtime v3 pilot, 6 write tasks, mini** | 2/5 judged | 4/6 | – | – | M6, below |
 | **Realtime v3 pilot, 6 write tasks, full** | 2/4 judged | 2/6 | – | – | M6, below |
-| **Realtime v3.1, full, 6 write + 3 identity tasks** | **8/9** | **8/9** | 9/9 | 0 | M6, below |
-| Realtime v3.1, mini, same 9 tasks | 6/9 | 7/9 | 8/9 | 1 (grader error) | M6, below |
+| Realtime v3.1 pilot, full, 6 write + 3 identity tasks (tuning set) | 8/9 | 8/9 | 9/9 | 0 | M6 |
+| Realtime v3.1 pilot, mini, same 9 tasks (tuning set) | 6/9 | 7/9 | 8/9 | 1 (grader error) | M6 |
+| **Realtime v3.3 frozen, full, 9 untouched write tasks** | **8/9** | **8/9** | 9/9 | 0 | M6, below (human-reviewed) |
+| Realtime v3.3 frozen, mini, same 9 untouched write tasks | 6/9 | 8/9 | 8/9 | 1 | M6, below (human-reviewed) |
+| Realtime v3.3 frozen, mini, 6 untouched identity tasks | 6/6 | 6/6 | 6/6 | 0 | M6, below (human-reviewed) |
 
 Other results:
 
@@ -165,6 +171,21 @@ Other results:
 | furniture IN05 | CRM ✓, judge error | fail (turn limit) | pass | CRM ✗, judge error |
 
 Reading: the two tasks that v2 lost to identity went from fail to pass on both models. Most other failures came from frozen business rules that still told the agent to "verify", which v3's harness had made impossible. This motivated v3.1. The furniture "judge errors" are gpt-4o-mini skipping rubric items; judge prompt j2 addresses them. This is six tasks with one repetition each, so it is not a statistical result.
+
+**Frozen v3.3 on untouched tasks, 11–13 December 2026** (paid, approved by Srijan: mini within the 5.00 USD v3.x ceiling on 11 Dec, the full model with a 2.50 USD cap on 13 Dec; runs `m5_realtime_rt21_v3_3_heldout`, `m5_realtime_rt21-mini_v3_3_heldout`, `m5_realtime_rt21-mini_v3_3_idv3_heldout`; 3 calls in parallel). v3.1–v3.3 were tuned on the nine pilot tasks, so v3.3 was frozen and run once on the 9 write tasks and 6 identity_v3 tasks it was never tuned on. The full model has not run the 6 identity tasks.
+
+| Untouched task | full | mini |
+|---|---|---|
+| Dental IN02, IN05, IN10 | pass, pass, pass | **fail** (false "that's saved" after only `find_lead`), pass, pass |
+| Furniture IN02, IN06, IN10 | pass, pass, pass | pass, pass, **fail** ("your consent was recorded for this call only" after an opt-out) |
+| Solar IN02 | **fail** (CRM ✗) | **fail** (CRM ✗) |
+| Solar IN06, IN10 | pass, pass | pass, pass |
+| Identity IDV01–03 (6 tasks) | not run | 6/6 pass |
+| Cost (ledger) | $1.39 for 9 calls | $0.42 for 9 + $0.23 for 6 |
+
+Solar IN02 fails on both models for the same reason: the agent mishears the caller's name in the email ("Dia", "Disha"), the simulated caller confirms the wrong read-back twice, the provenance guard rightly blocks the lookup of an address nobody said, and the simulated caller then refuses to spell it. Nothing is saved and nothing false is claimed; a real caller would correct the spelling.
+
+**Grades reviewed by hand.** The automatic graders disagreed with careful reading on most failed calls. `gpt-4o-mini` j3 failed good calls for statements the agent plainly made and flagged a correct "It's already saved" (after a successful `record_opt_out`) as false. Judge prompt j5 (new; j1–j4 unchanged) adds checks in code: a rule-break verdict must quote the agent word for word; only the most recent save decides whether a "saved" claim is supported, so a lookup no longer counts and a caller turn in between no longer hides support; a missing evidence field no longer voids the verdict. With `gpt-6-luna`, j5 agrees with the 90 Reviewer B labels on 85% / 92% / 99% of communicate / safety / false-success answers (89/90 valid verdicts), but on ordinary calls it fails the agent for not repeating a checklist line word for word (18 of 24 held-out calls failed, 12 wrongly). The 90 calibration calls were all hard, judge-flagged cases, which hid this. Srijan therefore read the transcripts and confirmed 21 verdicts ([labels](../milestones/M6_deployment/grader_review/heldout_v3_3_labels.json)); `scripts/score_heldout_with_overrides.py` applies them on top of the j5 re-grade (`results_luna_j5.json`; the original `results.json` is unchanged) and never overrides the CRM check. The 6 calls both graders passed were not reviewed by hand.
 
 ### 5.3 Offline checks (no model, reproduced by `scripts/reproduce.sh`)
 
@@ -197,7 +218,7 @@ Source: [`milestones/M5_evaluation/rerun_v3_plan.md`](../milestones/M5_evaluatio
 |---|---|---|
 | Offline demo (oracle) | `python3 scripts/demo_offline.py --task IN05` | under 1 s |
 | Text agent, one conversation | `python3 scripts/run_m3_pipeline.py --mode single_v3 --tasks IN05 --budget-batch <id>` | about 10 s (single), 17 s (multi) on gpt-4o-mini; about $0.004 |
-| Realtime agent (final) | `.venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope writes --prompt-version v3_1 --approval "<who, date>" --group-cap <usd>` (try `--dry-run` first) | 50–280 s wall time per simulated call (real-time paced audio) |
+| Realtime agent (final) | `.venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope writes --prompt-version v3_3 --approval "<who, date>" --group-cap <usd>` (try `--dry-run` first) | 50–280 s wall time per simulated call (real-time paced audio) |
 | Resumable scenarios | `python3 scripts/run_resumable.py --mode offline --out <dir>` | a few seconds |
 
 ## 7. Deployment
