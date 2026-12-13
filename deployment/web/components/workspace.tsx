@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowRight, AudioLines, BadgeCheck, BookOpen, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, Database, ExternalLink, FileText, Headphones, Layers3, LoaderCircle, LockKeyhole, Menu, Mic, PencilLine, Plus, Radio, Save, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { DEFAULT_AGENT, ENGINES, parseDrafts, type AgentConfig, type Engine } from '../lib/agent-config';
 import { BUSINESS_PRESETS } from '../lib/business-presets';
+import { addBrowserFlow, BROWSER_FLOWS_KEY, browserDocument, mergeFlowEvent, parseBrowserFlows, type FlowEvent } from '../lib/call-flow';
+import CallFlow from './call-flow';
 import { callerLabel, EVALUATED_CALLERS, EVALUATED_ENGINE, EVALUATED_MODE, EVALUATED_NAMES, isDemoBusiness, parseSavedRecords, SAVED_KINDS, type DemoBusiness, type EvaluatedMode, type SavedRecord } from '../lib/evaluated-mode';
 
 const VoiceCall = dynamic(() => import('./voice-call'), { ssr: false, loading: () => <div className="loading-call"><LoaderCircle className="spin" /> Preparing your audio controls…</div> });
@@ -35,6 +37,7 @@ export default function Workspace() {
   const [callers, setCallers] = useState<Record<DemoBusiness, string | null>>({ solar: 'C01', dental: 'C01', furniture: 'C01' });
   const [savedRecords, setSavedRecords] = useState<SavedRecord[] | null>(null);
   const [callModel, setCallModel] = useState('');
+  const [flow, setFlow] = useState<{ id: string; business: string; caller: string | null; startedAt: string; events: FlowEvent[] } | null>(null);
   const [checking, setChecking] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [connection, setConnection] = useState<Connection | null>(null);
@@ -116,6 +119,7 @@ export default function Workspace() {
       if (!response.ok) throw new Error(result.error ?? 'Could not start the session.');
       created = result;
       setSavedRecords(evaluated ? [] : null); setCallModel('');
+      setFlow(evaluated && demo ? { id: result.roomName, business: demo, caller: callers[demo], startedAt: new Date().toISOString(), events: [] } : null);
       if (!mounted.current) {
         await fetch('/api/session', { method: 'DELETE', headers: { Authorization: `Bearer ${result.token}` }, keepalive: true });
         return;
@@ -184,12 +188,15 @@ export default function Workspace() {
           <p className="editor-caption"><LockKeyhole size={13} />Drafts stay in this browser. No account or cloud backup is connected.</p>
         </div>
         <aside className="test-panel" aria-label="Test your agent"><div className="test-panel-title"><h3>Test your agent</h3><span className="preview-badge">Playground</span></div><p className="test-subtitle">Hear how your assistant handles a conversation.</p>
-          {connection ? <VoiceCall connection={connection} onAgentAttributes={evaluated ? attributes => {
+          {connection ? <VoiceCall connection={connection} onFlowEvent={evaluated ? event => setFlow(value => value && { ...value, events: mergeFlowEvent(value.events, event) }) : undefined} onAgentAttributes={evaluated ? attributes => {
             const records = parseSavedRecords(attributes['relay.saved']);
             if (records) setSavedRecords(records);
             if (attributes['relay.model']) setCallModel(attributes['relay.model'].slice(0, 60));
           } : undefined} onFinished={record => {
             setCalls(items => [{ ...record, agent: agent.name, engine: mode }, ...items]);
+            if (flow?.events.length) try {
+              sessionStorage.setItem(BROWSER_FLOWS_KEY, JSON.stringify(addBrowserFlow(parseBrowserFlows(sessionStorage.getItem(BROWSER_FLOWS_KEY)), browserDocument(flow.id, flow, flow.events))));
+            } catch { /* storage blocked: the flow stays on this page */ }
             setConnection(null);
             if (record.result.includes('Connection failed')) setMessage('The connection failed. Check LiveKit and the agent worker before starting another test.');
             else if (record.result.includes('Microphone unavailable')) setMessage('Microphone access failed. Allow it in your browser before starting another test.');
@@ -204,6 +211,10 @@ export default function Workspace() {
           </>}
           {message && <p className="call-error" role="alert">{message}</p>}
           {savedRecords && <SavedPanel records={savedRecords} model={callModel} live={connection !== null} />}
+          {flow && <details className="saved-panel builder-flow" open><summary><strong>Call flow</strong> <span>{flow.events.length} steps</span></summary>
+            <CallFlow events={flow.events} live={connection !== null} />
+            {!connection && <a className="text-button" href={`/sessions/${flow.id}`}>Open in call logs <ExternalLink size={12} /></a>}
+          </details>}
           <div className="playground-footnote"><ShieldCheck size={16} /><span>{evaluated ? 'Test conversations only. Writes go to a demo CRM held in memory for this call; no phone number or real booking system is connected.' : 'Test conversations only. No phone number, CRM, or booking system is connected.'}</span></div>
         </aside></div>
         <footer className="page-footer"><span><AudioLines size={15} />Built around your business.</span><a href="https://docs.livekit.io/agents/" target="_blank" rel="noreferrer">Powered by LiveKit <ExternalLink size={12} /></a></footer>

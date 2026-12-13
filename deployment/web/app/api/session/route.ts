@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AccessToken, RoomAgentDispatch, RoomServiceClient, TokenVerifier, TrackSource } from 'livekit-server-sdk';
 import { allowedOrigin, authorizedRoom, BodyTooLarge, parseSessionRequest, readBody, readiness } from '../../../lib/session-server.ts';
 import { evaluatedEnabled } from '../../../lib/evaluated-mode.ts';
+import { savingEnabled } from '../../../lib/session-store.ts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,7 +12,7 @@ function json(body: unknown, status = 200) {
 }
 
 export function GET() {
-  return json({ ...readiness(process.env), evaluated: evaluatedEnabled(process.env) });
+  return json({ ...readiness(process.env), evaluated: evaluatedEnabled(process.env), saving: savingEnabled(process.env) });
 }
 
 export async function POST(request: Request) {

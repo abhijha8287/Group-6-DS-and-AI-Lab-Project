@@ -6,6 +6,7 @@ import { ConnectionState, Track } from 'livekit-client';
 import { LoaderCircle, Mic, PhoneOff } from 'lucide-react';
 import '@livekit/components-styles';
 import { callPhase, shouldConnect } from '../lib/call-lifecycle';
+import { FLOW_TOPIC, parseFlowEvent, type FlowEvent } from '../lib/call-flow';
 
 type Connection = { token: string; serverUrl: string; roomName: string };
 type Finished = { id: string; startedAt: string; seconds: number; result: string };
@@ -33,7 +34,7 @@ const COPY = {
   },
 } as const;
 
-export default function VoiceCall({ connection, onFinished, onAgentAttributes, wording = 'builder' }: { connection: Connection; onFinished: (record: Finished) => void; onAgentAttributes?: (attributes: Attributes) => void; wording?: Wording }) {
+export default function VoiceCall({ connection, onFinished, onAgentAttributes, onFlowEvent, wording = 'builder' }: { connection: Connection; onFinished: (record: Finished) => void; onAgentAttributes?: (attributes: Attributes) => void; onFlowEvent?: (event: FlowEvent) => void; wording?: Wording }) {
   const copy = COPY[wording];
   const startedAt = useRef(Date.now());
   const finished = useRef(false);
@@ -79,7 +80,7 @@ export default function VoiceCall({ connection, onFinished, onAgentAttributes, w
     <LiveKitRoom token={connection.token} serverUrl={connection.serverUrl} connect={shouldConnect(phase)} audio={shouldConnect(phase)} video={false}
       onConnected={onConnected} onDisconnected={onDisconnected} onError={onError}
       onMediaDeviceFailure={onMediaDeviceFailure}>
-      <CallContents wording={wording} ending={ending} muted={muted} setMuted={setMuted} finish={finish} onAgentAttributes={onAgentAttributes} />
+      <CallContents wording={wording} ending={ending} muted={muted} setMuted={setMuted} finish={finish} onAgentAttributes={onAgentAttributes} onFlowEvent={onFlowEvent} />
       <RoomAudioRenderer />
       <StartAudio label={copy.startAudio} />
     </LiveKitRoom>
@@ -87,7 +88,7 @@ export default function VoiceCall({ connection, onFinished, onAgentAttributes, w
   </div>;
 }
 
-function CallContents({ wording, ending, muted, setMuted, finish, onAgentAttributes }: { wording: Wording; ending: boolean; muted: boolean; setMuted: (muted: boolean) => void; finish: (reason: string) => Promise<void>; onAgentAttributes?: (attributes: Attributes) => void }) {
+function CallContents({ wording, ending, muted, setMuted, finish, onAgentAttributes, onFlowEvent }: { wording: Wording; ending: boolean; muted: boolean; setMuted: (muted: boolean) => void; finish: (reason: string) => Promise<void>; onAgentAttributes?: (attributes: Attributes) => void; onFlowEvent?: (event: FlowEvent) => void }) {
   const copy = COPY[wording];
   const room = useRoomContext();
   const connectionState = useConnectionState();
@@ -96,6 +97,15 @@ function CallContents({ wording, ending, muted, setMuted, finish, onAgentAttribu
   attributesRef.current = onAgentAttributes;
   // The evaluated worker publishes the records it wrote as agent participant attributes (nothing persists).
   useEffect(() => { if (agentAttributes) attributesRef.current?.(agentAttributes); }, [agentAttributes]);
+  // The evaluated worker streams each step of the call (speech, tool calls, knowledge hits) on the relay.flow topic.
+  const flowRef = useRef(onFlowEvent);
+  flowRef.current = onFlowEvent;
+  useEffect(() => {
+    room.registerTextStreamHandler(FLOW_TOPIC, async reader => {
+      try { const event = parseFlowEvent(await reader.readAll()); if (event) flowRef.current?.(event); } catch { /* a broken stream drops one step */ }
+    });
+    return () => room.unregisterTextStreamHandler(FLOW_TOPIC);
+  }, [room]);
   const transcriptions = useTranscriptions();
   const [seconds, setSeconds] = useState(0);
   const [workerMissing, setWorkerMissing] = useState(false);

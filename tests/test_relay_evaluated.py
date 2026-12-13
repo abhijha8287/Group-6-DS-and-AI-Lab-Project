@@ -202,6 +202,109 @@ class ConfirmationGate(unittest.TestCase):
         self.assertEqual(saved_records(seed, copy.deepcopy(seed)), [])
 
 
+class FakeRoom:
+    name = "relay-room-00000000-0000-4000-8000-000000000000"
+
+
+class CallFlowLog(unittest.TestCase):
+    """The call flow: speech, tools (with RAG scores, guard refusals, writes) and the saved file."""
+
+    def test_flow_records_speech_tools_and_retrieval_in_order(self):
+        call = EvaluatedCall("solar", "C01", {"id": FakeRoom.name, "model": "m"})
+        streamed = []
+        call.flow.listener = streamed.append
+        call.on_caller_transcript("Do panels work in a power cut?")
+        docs = call.execute("search_docs", {"query": "blackout power cut backup"})
+        call.on_agent_message("Grid-tied systems switch off in a blackout. Shall I request a callback at 11 am tomorrow?")
+        call.on_caller_transcript("Yes, please.")
+        call.execute("check_availability", {"at": "2026-11-03T11:00:00+05:30"})
+        call.execute("schedule_callback", {"at": "2026-11-03T11:00:00+05:30"})
+        call.end("caller left")
+        call.end("ignored: already ended")
+        kinds = [e["kind"] for e in call.flow.events]
+        self.assertEqual(kinds, ["caller", "tool", "agent", "caller", "tool", "tool", "end"])
+        self.assertEqual(streamed, call.flow.events)
+        self.assertEqual([e["seq"] for e in call.flow.events], list(range(1, 8)))
+        caller1, search, agent, caller2, _check, write, end = call.flow.events
+        self.assertFalse(caller1["confirmed"])
+        self.assertTrue(caller2["confirmed"])
+        self.assertFalse(search["write"])
+        self.assertIs(search["result"], docs)
+        hits = search["retrieval"]["hits"]
+        self.assertEqual(search["retrieval"]["method"], "BM25")
+        self.assertEqual([h["id"] for h in hits], [r["id"] for r in docs["results"]])
+        self.assertTrue(all(isinstance(h["score"], float) for h in hits))
+        self.assertTrue(write["write"] and write["result"]["success"])
+        self.assertIsInstance(write["ms"], int)
+        self.assertEqual([r["kind"] for r in end["saved"]], ["callback"])
+        self.assertEqual(end["reason"], "caller left")
+
+    def test_guard_refusals_are_marked_blocked(self):
+        call = EvaluatedCall("solar", None)
+        call.on_caller_transcript("My email is neel@example.invalid.")
+        call.execute("find_lead", {"email": "neel.k@example.invalid"})
+        event = call.flow.events[-1]
+        self.assertEqual(event["blocked"], "argument_not_from_conversation")
+        call.execute("find_lead", {"email": "neel@example.invalid"})
+        self.assertNotIn("blocked", call.flow.events[-1])
+        # A CRM refusal (here: no yes from the caller) is a failed call, not a guard block.
+        lead = {"name": "Neel", "email": "neel@example.invalid", "home_ownership": None, "roof_type": None,
+                "roof_access": None, "roof_permission": None, "shading": None, "monthly_bill_inr": None,
+                "location": None, "pincode": None, "timeline_days": None}
+        self.assertEqual(call.execute("create_lead", lead)["error"], "caller_confirmation_missing")
+        self.assertNotIn("blocked", call.flow.events[-1])
+
+    def test_session_file_holds_flow_and_livekit_report(self):
+        import tempfile
+        clock = iter([1000.0, 1000.5, 1002.0, 1002.0])
+        flow = rel.CallFlow({"id": FakeRoom.name, "business": "solar"}, clock=lambda: next(clock))
+        flow.add("agent", text="Hello", interrupted=False)
+        flow.add("end", reason="caller left", saved=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = rel.write_session(flow, Path(tmp) / "sessions", {"usage": [{"model": "m"}]})
+            doc = json.loads(path.read_text())
+            self.assertEqual(path.name, f"{FakeRoom.name}.json")
+            self.assertEqual(doc["version"], 1)
+            self.assertEqual((doc["startedAt"], doc["endedAt"], doc["durationMs"]),
+                             ("1970-01-01T00:16:40.000Z", "1970-01-01T00:16:42.000Z", 2000))
+            self.assertEqual([e["t"] for e in doc["events"]], [500, 2000])
+            self.assertEqual(doc["livekit"], {"usage": [{"model": "m"}]})
+            bad = rel.CallFlow({"id": "../../etc/passwd"})
+            self.assertIsNone(rel.write_session(bad, Path(tmp)))
+
+    def test_livekit_session_end_hook_saves_flow_with_report(self):
+        import tempfile
+        from deployment import relay_agent
+
+        class Report:
+            def to_dict(self):
+                return {"chat_history": {"items": []}, "usage": None}
+
+        class Ctx:
+            room = FakeRoom()
+            def make_session_report(self):
+                return Report()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for save in ("", "true"):
+                call = EvaluatedCall("dental", None, {"id": FakeRoom.name})
+                relay_agent._FLOWS[FakeRoom.name] = call
+                with mock.patch.dict(os.environ, {"RELAY_SAVE_SESSIONS": save, "RELAY_SESSIONS_DIR": tmp}):
+                    asyncio.run(relay_agent.save_session(Ctx()))
+                self.assertNotIn(FakeRoom.name, relay_agent._FLOWS)
+                path = Path(tmp) / f"{FakeRoom.name}.json"
+                self.assertEqual(path.exists(), save == "true")
+            doc = json.loads(path.read_text())
+            self.assertEqual(doc["livekit"]["chat_history"], {"items": []})
+            self.assertEqual(doc["events"][-1]["kind"], "end")
+
+    def test_saving_is_opt_in(self):
+        self.assertFalse(rel.save_sessions_enabled({}))
+        self.assertTrue(rel.save_sessions_enabled({"RELAY_SAVE_SESSIONS": "true"}))
+        self.assertEqual(rel.sessions_dir({}), ROOT / "recordings/relay-sessions")
+        self.assertEqual(rel.sessions_dir({"RELAY_SESSIONS_DIR": "/tmp/x"}), Path("/tmp/x"))
+
+
 class DispatchMetadata(unittest.TestCase):
     def test_valid_evaluated_metadata(self):
         for business in rel.BUSINESSES:
@@ -258,14 +361,17 @@ class OldModesUnchanged(unittest.TestCase):
         from deployment import relay_agent
         config = json.loads(metadata(business="dental", callerContactId=None))
         with mock.patch.dict(os.environ, {"RELAY_EVALUATED_ENABLED": ""}), self.assertRaises(RuntimeError):
-            relay_agent.evaluated_session(config, room=None)
+            relay_agent.evaluated_session(config, FakeRoom(), "caller-test")
         env = {"RELAY_EVALUATED_ENABLED": "true", "OPENAI_API_KEY": "offline-test-not-a-key",
                "RELAY_EVALUATED_MODEL": "gpt-realtime-2.1-mini"}
 
         async def build():  # AgentSession needs a running loop; nothing connects
-            return relay_agent.evaluated_session(config, room=None)
+            return relay_agent.evaluated_session(config, FakeRoom(), "caller-test")
         with mock.patch.dict(os.environ, env):
-            session, agent, greeting, attributes, _ = asyncio.run(build())
+            session, agent, greeting, attributes, _, call = asyncio.run(build())
+        relay_agent._FLOWS.pop(FakeRoom.name, None)
+        self.assertEqual(call.flow.info["id"], FakeRoom.name)
+        self.assertEqual(call.flow.info["model"], "gpt-realtime-2.1-mini")
         self.assertEqual(agent.instructions, EvaluatedCall("dental", None).prompt)
         self.assertEqual([t.info.name for t in agent.tools], EvaluatedCall("dental", None).tool_names)
         self.assertEqual(attributes["relay.model"], "gpt-realtime-2.1-mini")

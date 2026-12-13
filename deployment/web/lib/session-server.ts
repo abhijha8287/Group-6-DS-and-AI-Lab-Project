@@ -1,5 +1,6 @@
 import { dispatchMetadata, parseAgent, type Engine } from './agent-config.ts';
 import { EVALUATED_MODE, evaluatedMetadata } from './evaluated-mode.ts';
+import { RESUMABLE_MODE, resumableMetadata } from './resumable-mode.ts';
 
 const MAX_BODY = 32 * 1024;
 export class BodyTooLarge extends Error {}
@@ -64,9 +65,16 @@ export function parseSession(value: unknown) {
   return dispatchMetadata(parseAgent(body.agent), body.mode as Engine);
 }
 
-// Version-2 request for the evaluated agent; anything else goes to the unchanged version-1 parseSession.
+// Version-2 request for the evaluated agent, version-3 for the resumable agent; anything else goes to the unchanged
+// version-1 parseSession.
 export function parseSessionRequest(value: unknown, options: { evaluated: boolean }) {
   const body = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  if (body?.mode === RESUMABLE_MODE) {
+    if (Object.keys(body).sort().join(',') !== 'caller,consent,mode' || body.consent !== true)
+      throw new Error('Provide mode, caller, and consent: true.');
+    if (!options.evaluated) throw new Error('The resumable agent is off on this server. Set RELAY_EVALUATED_ENABLED=true to allow it.');
+    return resumableMetadata(body.caller);
+  }
   if (body?.mode !== EVALUATED_MODE) return parseSession(value);
   if (Object.keys(body).sort().join(',') !== 'business,caller,consent,mode' || body.consent !== true)
     throw new Error('Provide mode, business, caller, and consent: true.');

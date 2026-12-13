@@ -10,16 +10,23 @@ from livekit.plugins import openai, silero
 
 try:
     from .relay_runtime import build_prompt, lookup_knowledge
-    from .relay_evaluated import EVALUATED_MODE, EvaluatedCall, evaluated_enabled, evaluated_model, harness, parse_dispatch
+    from .relay_evaluated import (EVALUATED_MODE, EvaluatedCall, evaluated_enabled, evaluated_model, harness,
+                                  save_sessions_enabled, sessions_dir, write_session)
+    from .relay_resumable import RESUMABLE_MODE, ResumableCall, parse_relay_dispatch
 except ImportError:
     from relay_runtime import build_prompt, lookup_knowledge
-    from relay_evaluated import EVALUATED_MODE, EvaluatedCall, evaluated_enabled, evaluated_model, harness, parse_dispatch
+    from relay_evaluated import (EVALUATED_MODE, EvaluatedCall, evaluated_enabled, evaluated_model, harness,
+                                 save_sessions_enabled, sessions_dir, write_session)
+    from relay_resumable import RESUMABLE_MODE, ResumableCall, parse_relay_dispatch
 
 logger = logging.getLogger("relay-voice")
 server = AgentServer(max_retry=0)
 NO_RETRIES = APIConnectOptions(max_retry=0)
 CONNECTIONS = SessionConnectOptions(stt_conn_options=NO_RETRIES, llm_conn_options=NO_RETRIES,
                                     tts_conn_options=NO_RETRIES, max_unrecoverable_errors=1)
+FLOW_TOPIC = "relay.flow"
+# The call flow of each evaluated call in this job process, kept until LiveKit's on_session_end saves it.
+_FLOWS: dict = {}
 
 
 def require_configuration():
@@ -59,8 +66,46 @@ def evaluated_tools(call, publish):
     return [function_tool(make(schema["name"]), raw_schema=schema) for schema in call.raw_schemas()]
 
 
-def evaluated_session(config, room):
-    """(session, agent, greeting instruction, attributes, publish) for the evaluated v3.3 agent; Realtime only."""
+def stream_flow(call, room, caller_identity):
+    """Send each call-flow event to the caller's page as a LiveKit text stream (topic relay.flow)."""
+    pending = set()
+
+    async def send(event):
+        try:
+            await room.local_participant.send_text(json.dumps(event, ensure_ascii=False, default=str),
+                                                   topic=FLOW_TOPIC, destination_identities=[caller_identity])
+        except Exception:
+            logger.info("could not stream a call-flow event", exc_info=True)
+
+    def listener(event):
+        task = asyncio.get_running_loop().create_task(send(event))
+        pending.add(task)
+        task.add_done_callback(pending.discard)
+
+    call.flow.listener = listener
+
+
+async def save_session(ctx: JobContext):
+    """LiveKit's on_session_end hook: save the call flow with LiveKit's session report (RELAY_SAVE_SESSIONS)."""
+    call = _FLOWS.pop(ctx.room.name, None)
+    if call is None or not save_sessions_enabled():
+        return
+    call.end("session ended")
+    try:
+        report = ctx.make_session_report().to_dict()
+    except Exception:
+        logger.info("no LiveKit session report for this call", exc_info=True)
+        report = None
+    try:
+        path = await asyncio.to_thread(write_session, call.flow, sessions_dir(), report)
+        logger.info("saved Relay session %s", path)
+    except Exception:
+        logger.exception("could not save the Relay session")
+
+
+def evaluated_session(config, room, caller_identity):
+    """(session, agent, greeting instruction, attributes, publish, call) for the evaluated v3.3 agent or the
+    resumable-enquiry agent (mode resumable_v3); Realtime only. Both need RELAY_EVALUATED_ENABLED=true."""
     if not evaluated_enabled():
         raise RuntimeError("Evaluated mode is disabled; set RELAY_EVALUATED_ENABLED=true to opt in")
     from openai.types.realtime import AudioTranscription
@@ -68,12 +113,20 @@ def evaluated_session(config, room):
 
     model = evaluated_model()
     h = harness()
-    call = EvaluatedCall(config["business"], config["callerContactId"])
+    resumable = config["mode"] == RESUMABLE_MODE
+    info = {"id": room.name, "model": model}
+    call = (ResumableCall(config["callerContactId"], info) if resumable
+            else EvaluatedCall(config["business"], config["callerContactId"], info))
+    stream_flow(call, room, caller_identity)
+    _FLOWS[room.name] = call
 
     async def publish():
-        """Hand the records this call actually wrote to the page (participant attribute; nothing persists)."""
-        records = json.dumps({"version": 1, "records": call.saved_records()}, ensure_ascii=False)
-        await room.local_participant.set_attributes({"relay.saved": records})
+        """Hand the records this call actually wrote to the page (participant attribute). The evaluated mode
+        keeps nothing after the call; the resumable mode also sends the caller's case (kept in the case store)."""
+        attributes = {"relay.saved": json.dumps({"version": 1, "records": call.saved_records()}, ensure_ascii=False)}
+        if resumable:
+            attributes["relay.case"] = json.dumps(call.case_snapshot(), ensure_ascii=False, default=str)
+        await room.local_participant.set_attributes(attributes)
 
     realtime = openai.realtime.RealtimeModel(
         model=model,
@@ -100,25 +153,28 @@ def evaluated_session(config, room):
 
     def on_item(event):
         if getattr(event.item, "role", None) == "assistant":
-            call.on_agent_message(event.item.text_content or "")
+            call.on_agent_message(event.item.text_content or "", interrupted=getattr(event.item, "interrupted", False),
+                                  at=getattr(event.item, "created_at", None))
 
     session.on("user_state_changed", on_user_state)
     session.on("user_input_transcribed", on_transcript)
     session.on("conversation_item_added", on_item)
-    attributes = {"relay.mode": EVALUATED_MODE, "relay.model": model, "relay.business": config["business"],
+    attributes = {"relay.mode": config["mode"], "relay.model": model, "relay.business": call.business,
                   "relay.caller": config["callerContactId"] or "unconfirmed"}
     greeting = ("Say exactly this greeting and nothing else, then wait for the caller: "
                 + json.dumps(call.greeting, ensure_ascii=False))
     agent = Agent(instructions=call.prompt, tools=evaluated_tools(call, publish))
-    return session, agent, greeting, attributes, publish
+    return session, agent, greeting, attributes, publish, call
 
 
-@server.rtc_session(agent_name="relay-voice")
+@server.rtc_session(agent_name="relay-voice", on_session_end=save_session)
 async def relay_voice(ctx: JobContext):
     session = None
+    call = None
+    end_reason = "caller left"
     try:
         require_configuration()
-        config = parse_dispatch(ctx.job.metadata)
+        config = parse_relay_dispatch(ctx.job.metadata)
 
         async with asyncio.timeout(config["maxDurationSeconds"]):
             await ctx.connect()
@@ -132,9 +188,9 @@ async def relay_voice(ctx: JobContext):
             ctx.room.on("participant_disconnected", on_disconnect)
             if caller.identity not in ctx.room.remote_participants:
                 return
-            evaluated = config["mode"] == EVALUATED_MODE
+            evaluated = config["mode"] in (EVALUATED_MODE, RESUMABLE_MODE)
             if evaluated:
-                session, agent, greeting, attributes, publish = evaluated_session(config, ctx.room)
+                session, agent, greeting, attributes, publish, call = evaluated_session(config, ctx.room, caller.identity)
             elif config["mode"] == "cascade":
                 session = AgentSession(
                     vad=silero.VAD.load(),
@@ -173,10 +229,14 @@ async def relay_voice(ctx: JobContext):
                 session.generate_reply(instructions="Greet the caller and disclose that you are an AI voice assistant.")
             await closed.wait()
     except TimeoutError:
+        end_reason = "time limit reached"
         logger.info("Relay session reached its duration limit")
     except Exception:
+        end_reason = "session failed"
         logger.exception("Relay session failed")
     finally:
+        if call is not None:
+            call.end(end_reason)
         try:
             if session is not None:
                 await session.aclose()

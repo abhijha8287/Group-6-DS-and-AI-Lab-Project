@@ -46,6 +46,8 @@ export function evaluatedMetadata(business: unknown, caller: unknown) {
 export const SAVED_KINDS = {
   lead: 'New enquiry', update: 'Record updated', callback: 'Callback requested', appointment: 'Appointment requested',
   handoff: 'Handoff to staff', opt_out: 'Opt-out recorded',
+  // Resumable mode only (kept in the case store after the call):
+  case: 'Case opened', case_detail: 'Detail confirmed', callback_moved: 'Callback moved', callback_cancelled: 'Callback cancelled',
 } as const;
 export type SavedRecord = { kind: keyof typeof SAVED_KINDS; id: string; contactId: string; detail: string };
 

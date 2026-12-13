@@ -12,7 +12,13 @@ evaluated agent: the prompt, tool schemas, sandbox and its guards come from the 
 * Tools: the evaluation's v3 schemas, executed through ``run_tool`` (ProvenanceGuard, then the CRM sandbox's
   identity, confirmation, availability and atomicity checks) against a fresh in-memory copy of the seed.
 * Confirmation gate: like the harness, ``sandbox.on_caller_turn(agent_text, caller_text)`` runs once the
-  caller's speech has been transcribed, with the agent's last spoken text. Nothing is stored after the call.
+  caller's speech has been transcribed, with the agent's last spoken text. The CRM is not kept after the call.
+* Call flow: ``CallFlow`` records every step of the call in order (caller and agent speech, each tool call with
+  its arguments, result and time, and the scored knowledge hits behind each search_docs). The worker streams
+  each step to the page; with ``RELAY_SAVE_SESSIONS=true`` it also saves one JSON file per call
+  (``RELAY_SESSIONS_DIR``, default ``recordings/relay-sessions/``, ignored by Git) from LiveKit's own
+  ``on_session_end`` hook: the flow plus LiveKit's ``SessionReport`` (chat history, events, token usage).
+  Recording never changes what the agent sees: tool results are the harness's own.
 
 Old Relay modes (``cascade``/``realtime``, metadata version 1) are parsed by ``relay_runtime.validate_metadata``
 unchanged; this module only adds a version-2 shape next to them.
@@ -25,6 +31,8 @@ import importlib.util
 import json
 import os
 import re
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 try:
@@ -44,6 +52,11 @@ CONTACT_ID = re.compile(r"C[0-9]{2}")
 # it asked for a response; a live Realtime session can start a response first, so the tool waits (bounded) instead.
 TRANSCRIPT_WAIT_S = 5.0
 MAX_SAVED_RECORDS = 20
+FLOW_VERSION = 1
+DEFAULT_SESSIONS_DIR = ROOT / "recordings/relay-sessions"
+# run_tool's code for a call the ProvenanceGuard refused (an argument the caller never said); CRM refusals differ.
+GUARD_REFUSAL = "argument_not_from_conversation"
+ROOM_NAME = re.compile(r"relay-room-[0-9a-f-]{36}")
 
 _HARNESS = None
 _PACKS: dict = {}
@@ -144,12 +157,77 @@ def parse_dispatch(raw):
     return validate_metadata(raw)
 
 
+# ---- call flow ---------------------------------------------------------------------------------------------
+
+def save_sessions_enabled(env=os.environ) -> bool:
+    return env.get("RELAY_SAVE_SESSIONS", "").lower() == "true"
+
+
+def sessions_dir(env=os.environ) -> Path:
+    value = env.get("RELAY_SESSIONS_DIR", "").strip()
+    return Path(value).expanduser() if value else DEFAULT_SESSIONS_DIR
+
+
+def _iso(seconds: float) -> str:
+    return datetime.fromtimestamp(seconds, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class CallFlow:
+    """Every step of one call, in order: what the page's Call flow view and the saved session file show.
+
+    Each event is ``{"seq", "t" (ms since the call started), "kind", ...}`` with kind ``caller``, ``agent``,
+    ``tool`` or ``end``. ``listener`` (if set) is called with each new event."""
+
+    def __init__(self, info: dict, clock=time.time):
+        self.clock = clock
+        self.started = clock()
+        self.info = dict(info)
+        self.events: list[dict] = []
+        self.ended_at: float | None = None
+        self.listener = None
+
+    def ms(self, at: float | None = None) -> int:
+        return max(0, round(((self.clock() if at is None else at) - self.started) * 1000))
+
+    def add(self, kind: str, at: float | None = None, **data) -> dict:
+        event = {"seq": len(self.events) + 1, "t": self.ms(at), "kind": kind, **data}
+        self.events.append(event)
+        if kind == "end":
+            self.ended_at = self.clock()
+        if self.listener is not None:
+            self.listener(event)
+        return event
+
+    def document(self) -> dict:
+        ended = self.ended_at
+        return {"version": FLOW_VERSION, **self.info, "startedAt": _iso(self.started),
+                "endedAt": _iso(ended) if ended is not None else None,
+                "durationMs": self.ms(ended) if ended is not None else self.ms(), "events": self.events}
+
+
+def write_session(flow: CallFlow, directory: Path, livekit_report: dict | None = None) -> Path | None:
+    """Save the flow (and LiveKit's session report, if given) as ``<room>.json``, replacing it atomically.
+    Only a room name of the shape the web app issues is used as a file name."""
+    room = flow.info.get("id")
+    if not isinstance(room, str) or not ROOM_NAME.fullmatch(room):
+        return None
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{room}.json"
+    tmp = path.with_suffix(".json.tmp")
+    document = flow.document()
+    if livekit_report is not None:
+        document["livekit"] = livekit_report
+    tmp.write_text(json.dumps(document, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
 # ---- one call --------------------------------------------------------------------------------------------------
 
 class EvaluatedCall:
     """The evaluated agent's per-call state: prompt, tool schemas, sandbox, guard and the confirmation feed."""
 
-    def __init__(self, business: str, caller_contact_id: str | None):
+    def __init__(self, business: str, caller_contact_id: str | None, flow_info: dict | None = None):
         h = harness()
         from voice_agent.businesses import profile
         from voice_agent.data.preprocess import chunk_knowledge
@@ -176,6 +254,9 @@ class EvaluatedCall:
         self._caller_parts: list[str] = []
         self._transcribed = asyncio.Event()
         self._transcribed.set()
+        self.index = index
+        self.flow = CallFlow({"mode": EVALUATED_MODE, "business": business, "caller": caller_contact_id,
+                              "promptVersion": PROMPT_VERSION, **(flow_info or {})})
 
     @property
     def tool_names(self) -> list[str]:
@@ -183,11 +264,12 @@ class EvaluatedCall:
 
     # -- conversation feed (the harness's on_caller_turn / observe_caller) ------------------------------------
 
-    def on_agent_message(self, text: str) -> None:
+    def on_agent_message(self, text: str, interrupted: bool = False, at: float | None = None) -> None:
         """The agent finished saying something: it becomes the text the next caller reply answers."""
         if text and text.strip():
             self.agent_text = text.strip()
             self._caller_parts = []
+            self.flow.add("agent", at=at, text=self.agent_text, interrupted=bool(interrupted))
 
     def on_caller_speaking(self) -> None:
         self._transcribed.clear()
@@ -200,6 +282,8 @@ class EvaluatedCall:
             caller_text = " ".join(self._caller_parts)
             self.sandbox.on_caller_turn(self.agent_text, caller_text)
             self.guard.observe_caller(caller_text)
+            # confirmed: the confirmation gate counted this turn as a yes to the agent's last question.
+            self.flow.add("caller", text=text, confirmed=bool(getattr(self.sandbox, "confirmed", False)))
         self._transcribed.set()
 
     async def wait_for_transcript(self, timeout: float = TRANSCRIPT_WAIT_S) -> bool:
@@ -214,9 +298,27 @@ class EvaluatedCall:
     def execute(self, name: str, args) -> dict:
         """One tool call, as the harness runs it (run_tool: ProvenanceGuard, then the CRM sandbox)."""
         from voice_agent.inference.agent import run_tool
+        started = time.perf_counter()
+        at = self.flow.clock()
         if not isinstance(args, dict):
-            return {"success": False, "error": "invalid_request"}
-        return run_tool(self.sandbox, self.guard, name, args, self.trace)
+            result = {"success": False, "error": "invalid_request"}
+        else:
+            result = run_tool(self.sandbox, self.guard, name, args, self.trace)
+        event = {"name": name, "arguments": args if isinstance(args, dict) else None, "result": result,
+                 "ms": round((time.perf_counter() - started) * 1000), "write": name in self.write_tools}
+        if result.get("error") == GUARD_REFUSAL:
+            event["blocked"] = GUARD_REFUSAL  # refused by the provenance guard before reaching the CRM
+        if name == "search_docs" and isinstance(args, dict) and isinstance(args.get("query"), str) and result.get("success"):
+            # The same BM25 search the sandbox ran, with its scores (the agent only receives ids and texts).
+            hits = self.index.search(args["query"], k=getattr(self.sandbox, "top_k", 3))
+            event["retrieval"] = {"query": args["query"], "method": "BM25",
+                                  "hits": [{"id": h["id"], "score": h.get("score"), "text": h["text"]} for h in hits]}
+        self.flow.add("tool", at=at, **event)
+        return result
+
+    def end(self, reason: str) -> None:
+        if not any(e["kind"] == "end" for e in self.flow.events):
+            self.flow.add("end", reason=reason, saved=self.saved_records())
 
     def raw_schemas(self) -> list[dict]:
         """LiveKit raw function schemas: the same name/description/parameters the harness sends to Realtime."""
