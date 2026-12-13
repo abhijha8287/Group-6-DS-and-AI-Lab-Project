@@ -9,9 +9,11 @@ from livekit.agents import Agent, AgentServer, AgentSession, APIConnectOptions, 
 from livekit.plugins import openai, silero
 
 try:
-    from .relay_runtime import build_prompt, lookup_knowledge, validate_metadata
+    from .relay_runtime import build_prompt, lookup_knowledge
+    from .relay_evaluated import EVALUATED_MODE, EvaluatedCall, evaluated_enabled, evaluated_model, harness, parse_dispatch
 except ImportError:
-    from relay_runtime import build_prompt, lookup_knowledge, validate_metadata
+    from relay_runtime import build_prompt, lookup_knowledge
+    from relay_evaluated import EVALUATED_MODE, EvaluatedCall, evaluated_enabled, evaluated_model, harness, parse_dispatch
 
 logger = logging.getLogger("relay-voice")
 server = AgentServer(max_retry=0)
@@ -29,18 +31,94 @@ def require_configuration():
         raise RuntimeError("Missing required environment variables: " + ", ".join(missing))
 
 
+def legacy_agent(config):
+    """Version-1 Relay modes (cascade/realtime): generic prompt and the read-only lookup_knowledge tool."""
+    agent_config = config["agent"]
+
+    @function_tool(name="lookup_knowledge")
+    async def lookup_knowledge_tool(query: str) -> str:
+        """Look up business information by keywords in the configured knowledge rows."""
+        return lookup_knowledge(agent_config["knowledge"], query[:1000])
+
+    return Agent(instructions=build_prompt(config), tools=[lookup_knowledge_tool])
+
+
+def evaluated_tools(call, publish):
+    """The evaluated agent's tool schemas as LiveKit raw function tools, executed against the call's sandbox."""
+    def make(name):
+        async def handler(raw_arguments: dict[str, object]) -> str:
+            # The harness transcribed each caller turn (confirmation gate, provenance) before any response.
+            if not await call.wait_for_transcript():
+                logger.info("caller transcript still pending; the tool runs without it")
+            result = call.execute(name, raw_arguments)
+            if name in call.write_tools:
+                await publish()
+            return json.dumps(result, ensure_ascii=False)
+        return handler
+
+    return [function_tool(make(schema["name"]), raw_schema=schema) for schema in call.raw_schemas()]
+
+
+def evaluated_session(config, room):
+    """(session, agent, greeting instruction, attributes, publish) for the evaluated v3.3 agent; Realtime only."""
+    if not evaluated_enabled():
+        raise RuntimeError("Evaluated mode is disabled; set RELAY_EVALUATED_ENABLED=true to opt in")
+    from openai.types.realtime import AudioTranscription
+    from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVad
+
+    model = evaluated_model()
+    h = harness()
+    call = EvaluatedCall(config["business"], config["callerContactId"])
+
+    async def publish():
+        """Hand the records this call actually wrote to the page (participant attribute; nothing persists)."""
+        records = json.dumps({"version": 1, "records": call.saved_records()}, ensure_ascii=False)
+        await room.local_participant.set_attributes({"relay.saved": records})
+
+    realtime = openai.realtime.RealtimeModel(
+        model=model,
+        voice=h.AGENT_VOICE,
+        tool_choice="auto",
+        input_audio_transcription=AudioTranscription(model=h.STT_MODEL, language="en"),
+        input_audio_noise_reduction="near_field",
+        # The harness used semantic VAD (eagerness auto) with half-duplex, harness-created responses; a live
+        # caller needs the model to answer on its own and to be interruptible.
+        turn_detection=SemanticVad(type="semantic_vad", eagerness="auto", create_response=True,
+                                   interrupt_response=True),
+        conn_options=NO_RETRIES,
+    )
+    realtime.update_options(max_response_output_tokens=1200)
+    session = AgentSession(llm=realtime, conn_options=CONNECTIONS, max_tool_steps=h.MAX_TOOL_STEPS)
+
+    def on_user_state(event):
+        if event.new_state == "speaking":
+            call.on_caller_speaking()
+
+    def on_transcript(event):
+        if event.is_final:
+            call.on_caller_transcript(event.transcript)
+
+    def on_item(event):
+        if getattr(event.item, "role", None) == "assistant":
+            call.on_agent_message(event.item.text_content or "")
+
+    session.on("user_state_changed", on_user_state)
+    session.on("user_input_transcribed", on_transcript)
+    session.on("conversation_item_added", on_item)
+    attributes = {"relay.mode": EVALUATED_MODE, "relay.model": model, "relay.business": config["business"],
+                  "relay.caller": config["callerContactId"] or "unconfirmed"}
+    greeting = ("Say exactly this greeting and nothing else, then wait for the caller: "
+                + json.dumps(call.greeting, ensure_ascii=False))
+    agent = Agent(instructions=call.prompt, tools=evaluated_tools(call, publish))
+    return session, agent, greeting, attributes, publish
+
+
 @server.rtc_session(agent_name="relay-voice")
 async def relay_voice(ctx: JobContext):
     session = None
     try:
         require_configuration()
-        config = validate_metadata(ctx.job.metadata)
-        agent_config = config["agent"]
-
-        @function_tool(name="lookup_knowledge")
-        async def lookup_knowledge_tool(query: str) -> str:
-            """Look up business information by keywords in the configured knowledge rows."""
-            return lookup_knowledge(agent_config["knowledge"], query[:1000])
+        config = parse_dispatch(ctx.job.metadata)
 
         async with asyncio.timeout(config["maxDurationSeconds"]):
             await ctx.connect()
@@ -54,7 +132,10 @@ async def relay_voice(ctx: JobContext):
             ctx.room.on("participant_disconnected", on_disconnect)
             if caller.identity not in ctx.room.remote_participants:
                 return
-            if config["mode"] == "cascade":
+            evaluated = config["mode"] == EVALUATED_MODE
+            if evaluated:
+                session, agent, greeting, attributes, publish = evaluated_session(config, ctx.room)
+            elif config["mode"] == "cascade":
                 session = AgentSession(
                     vad=silero.VAD.load(),
                     stt=openai.STT(model="whisper-1", language="en"),
@@ -65,24 +146,28 @@ async def relay_voice(ctx: JobContext):
             else:
                 session = AgentSession(llm=openai.realtime.RealtimeModel(
                     model=os.getenv("RELAY_REALTIME_MODEL", "gpt-realtime"),
-                    voice=agent_config["voice"],
+                    voice=config["agent"]["voice"],
                     input_audio_transcription={"model": "whisper-1"},
                     conn_options=NO_RETRIES,
                 ), conn_options=CONNECTIONS)
             session.on("close", lambda _event: closed.set())
             await session.start(
-                agent=Agent(instructions=build_prompt(config), tools=[lookup_knowledge_tool]),
+                agent=agent if evaluated else legacy_agent(config),
                 room=ctx.room,
                 room_options=room_io.RoomOptions(participant_identity=caller.identity, close_on_disconnect=True),
                 record=False,
             )
             if closed.is_set():
                 return
-            if agent_config["greeting"].strip():
+            if evaluated:
+                await ctx.room.local_participant.set_attributes(attributes)
+                await publish()
+                session.generate_reply(instructions=greeting)
+            elif config["agent"]["greeting"].strip():
                 session.generate_reply(instructions=(
                     "Greet the caller, disclose that you are an AI voice assistant, "
                     "and use this configured greeting as appropriate: "
-                    + json.dumps(agent_config["greeting"], ensure_ascii=False)
+                    + json.dumps(config["agent"]["greeting"], ensure_ascii=False)
                 ))
             else:
                 session.generate_reply(instructions="Greet the caller and disclose that you are an AI voice assistant.")

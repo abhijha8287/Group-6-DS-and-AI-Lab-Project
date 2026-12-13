@@ -78,9 +78,13 @@ def _post(url: str, payload: dict, headers: dict, timeout: float, retries: int |
     if type(cap) is not int or not 1 <= cap <= 1200:
         raise BudgetError("Output token cap must be an integer from 1 to 1200")
     allowed = {"model", "messages", "temperature", token_key, "tools", "response_format"}
-    allowed |= {"reasoning_effort"} if local else {"service_tier", "n"}
+    allowed |= {"reasoning_effort"} if local else {"service_tier", "n", "reasoning_effort"}
     if set(payload) - allowed:
         raise BudgetError("Only bounded text Chat Completions fields are allowed")
+    # Paid reasoning models (e.g. the gpt-6-luna grader, 11 Dec 2026): only low effort levels; reasoning tokens
+    # count against the same 1-1200 output cap, so the reserved worst case is unchanged.
+    if not local and payload.get("reasoning_effort", "none") not in ("none", "low"):
+        raise BudgetError("Paid reasoning_effort must be none or low")
     if not local and (payload.get("service_tier") != "default" or payload.get("n") != 1):
         raise BudgetError("Paid requests require standard tier and n=1")
     if not isinstance(payload.get("messages"), list) or any(

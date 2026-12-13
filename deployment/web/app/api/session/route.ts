@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AccessToken, RoomAgentDispatch, RoomServiceClient, TokenVerifier, TrackSource } from 'livekit-server-sdk';
-import { allowedOrigin, authorizedRoom, BodyTooLarge, parseSession, readBody, readiness } from '../../../lib/session-server.ts';
+import { allowedOrigin, authorizedRoom, BodyTooLarge, parseSessionRequest, readBody, readiness } from '../../../lib/session-server.ts';
+import { evaluatedEnabled } from '../../../lib/evaluated-mode.ts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,7 @@ function json(body: unknown, status = 200) {
 }
 
 export function GET() {
-  return json(readiness(process.env));
+  return json({ ...readiness(process.env), evaluated: evaluatedEnabled(process.env) });
 }
 
 export async function POST(request: Request) {
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
     return json({ error: 'Expected a valid JSON body.' }, 400);
   }
   let metadata;
-  try { metadata = parseSession(body); }
+  try { metadata = parseSessionRequest(body, { evaluated: evaluatedEnabled(process.env) }); }
   catch (error) { return json({ error: error instanceof Error ? error.message : 'Invalid session request.' }, 400); }
   const url = process.env.LIVEKIT_URL!;
   const key = process.env.LIVEKIT_API_KEY!;

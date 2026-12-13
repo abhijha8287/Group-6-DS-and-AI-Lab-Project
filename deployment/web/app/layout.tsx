@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Relay: Your voice agent workspace',
-  description: 'Configure a voice assistant for your business. Bring your knowledge, choose your voice engine, and test a conversation with LiveKit.',
+  title: 'Relay: Try the demo',
+  description: 'Call a demo business and talk to its AI assistant. See what it saves while you talk.',
   robots: { index: false, follow: false },
 };
 

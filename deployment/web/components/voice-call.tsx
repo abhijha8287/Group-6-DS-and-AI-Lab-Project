@@ -10,7 +10,31 @@ import { callPhase, shouldConnect } from '../lib/call-lifecycle';
 type Connection = { token: string; serverUrl: string; roomName: string };
 type Finished = { id: string; startedAt: string; seconds: number; result: string };
 
-export default function VoiceCall({ connection, onFinished }: { connection: Connection; onFinished: (record: Finished) => void }) {
+type Attributes = Record<string, string>;
+type Wording = 'builder' | 'plain';
+
+// `plain` is for the public demo page: everyday words, no product or infrastructure names.
+const COPY = {
+  builder: {
+    connectFailed: 'Could not connect audio. Check microphone permission, LiveKit, and the agent worker.',
+    micFailed: 'Microphone access failed. Allow microphone access in your browser before trying again.',
+    ending: 'Ending session…', connecting: 'Connecting to LiveKit…', waiting: 'Waiting for your agent…',
+    speaking: 'Your agent is speaking', thinking: 'Preparing a response', muted: 'Microphone muted', listening: 'Listening to you',
+    empty: 'Your conversation transcript will appear here.', emptyHint: 'Speech recognition may be imperfect.',
+    privacy: 'Transcript stays in memory. No audio recording is created by this app.', startAudio: 'Enable speaker audio',
+  },
+  plain: {
+    connectFailed: 'The call could not connect. Check that your browser may use the microphone, then try again.',
+    micFailed: 'We could not use your microphone. Allow it in your browser, then try again.',
+    ending: 'Ending the call…', connecting: 'Connecting…', waiting: 'Waiting for the assistant to answer…',
+    speaking: 'The assistant is speaking', thinking: 'The assistant is thinking', muted: 'Your microphone is muted', listening: 'Listening to you',
+    empty: 'What you and the assistant say will appear here.', emptyHint: 'The written words may not be perfect.',
+    privacy: 'The words are only shown on this page. Nothing is recorded.', startAudio: 'Turn on sound',
+  },
+} as const;
+
+export default function VoiceCall({ connection, onFinished, onAgentAttributes, wording = 'builder' }: { connection: Connection; onFinished: (record: Finished) => void; onAgentAttributes?: (attributes: Attributes) => void; wording?: Wording }) {
+  const copy = COPY[wording];
   const startedAt = useRef(Date.now());
   const finished = useRef(false);
   const callback = useRef(onFinished);
@@ -42,31 +66,36 @@ export default function VoiceCall({ connection, onFinished }: { connection: Conn
   const onDisconnected = useCallback(() => { void finish('Disconnected'); }, [finish]);
   const onError = useCallback(() => {
     dispatch('error');
-    setFailure('Could not connect audio. Check microphone permission, LiveKit, and the agent worker.');
+    setFailure(copy.connectFailed);
     void finish('Connection failed');
-  }, [finish]);
+  }, [finish, copy]);
   const onMediaDeviceFailure = useCallback(() => {
     dispatch('error');
-    setFailure('Microphone access failed. Allow microphone access in your browser before trying again.');
+    setFailure(copy.micFailed);
     void finish('Microphone unavailable');
-  }, [finish]);
+  }, [finish, copy]);
 
   return <div className="connected-call">
     <LiveKitRoom token={connection.token} serverUrl={connection.serverUrl} connect={shouldConnect(phase)} audio={shouldConnect(phase)} video={false}
       onConnected={onConnected} onDisconnected={onDisconnected} onError={onError}
       onMediaDeviceFailure={onMediaDeviceFailure}>
-      <CallContents ending={ending} muted={muted} setMuted={setMuted} finish={finish} />
+      <CallContents wording={wording} ending={ending} muted={muted} setMuted={setMuted} finish={finish} onAgentAttributes={onAgentAttributes} />
       <RoomAudioRenderer />
-      <StartAudio label="Enable speaker audio" />
+      <StartAudio label={copy.startAudio} />
     </LiveKitRoom>
     {failure && <p role="alert" className="call-error">{failure}</p>}
   </div>;
 }
 
-function CallContents({ ending, muted, setMuted, finish }: { ending: boolean; muted: boolean; setMuted: (muted: boolean) => void; finish: (reason: string) => Promise<void> }) {
+function CallContents({ wording, ending, muted, setMuted, finish, onAgentAttributes }: { wording: Wording; ending: boolean; muted: boolean; setMuted: (muted: boolean) => void; finish: (reason: string) => Promise<void>; onAgentAttributes?: (attributes: Attributes) => void }) {
+  const copy = COPY[wording];
   const room = useRoomContext();
   const connectionState = useConnectionState();
-  const { state, audioTrack, agent } = useVoiceAssistant();
+  const { state, audioTrack, agent, agentAttributes } = useVoiceAssistant();
+  const attributesRef = useRef(onAgentAttributes);
+  attributesRef.current = onAgentAttributes;
+  // The evaluated worker publishes the records it wrote as agent participant attributes (nothing persists).
+  useEffect(() => { if (agentAttributes) attributesRef.current?.(agentAttributes); }, [agentAttributes]);
   const transcriptions = useTranscriptions();
   const [seconds, setSeconds] = useState(0);
   const [workerMissing, setWorkerMissing] = useState(false);
@@ -85,14 +114,14 @@ function CallContents({ ending, muted, setMuted, finish }: { ending: boolean; mu
   }, [room]);
   useEffect(() => { if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight; }, [transcriptions]);
 
-  const label = ending ? 'Ending session…' : connectionState !== ConnectionState.Connected ? 'Connecting to LiveKit…' : !agent ? 'Waiting for your agent…' : state === 'speaking' ? 'Your agent is speaking' : state === 'thinking' ? 'Preparing a response' : muted ? 'Microphone muted' : 'Listening to you';
+  const label = ending ? copy.ending : connectionState !== ConnectionState.Connected ? copy.connecting : !agent ? copy.waiting : state === 'speaking' ? copy.speaking : state === 'thinking' ? copy.thinking : muted ? copy.muted : copy.listening;
 
   return <>
     <div className="live-call-state"><span className="live-dot" /><span aria-live="polite">{label}</span><span className="call-timer">{String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</span></div>
     <div className="live-visualizer"><BarVisualizer state={state} trackRef={audioTrack} barCount={7} options={{ minHeight: 10 }} /></div>
-    {workerMissing && !agent && <p className="call-error" role="alert">The agent has not joined. Check that the <code>relay-voice</code> worker is running. You can end this session without retrying.</p>}
-    <div ref={transcript} className="live-transcript" role="log" aria-label="Live conversation transcript" aria-live="polite">{transcriptions.length ? transcriptions.map(item => <div className={`transcript-line ${item.participantInfo.identity === room.localParticipant.identity ? 'caller' : 'assistant'}`} key={item.streamInfo.id}><strong>{item.participantInfo.identity === room.localParticipant.identity ? 'You' : 'Assistant'}</strong><p>{item.text}</p></div>) : <div className="transcript-empty"><Mic size={21} /><p>Your conversation transcript will appear here.</p><small>Speech recognition may be imperfect.</small></div>}</div>
+    {workerMissing && !agent && <p className="call-error" role="alert">{wording === 'plain' ? 'The assistant hasn’t answered. Please end the call and try again later.' : <>The agent has not joined. Check that the <code>relay-voice</code> worker is running. You can end this session without retrying.</>}</p>}
+    <div ref={transcript} className="live-transcript" role="log" aria-label="Live conversation transcript" aria-live="polite">{transcriptions.length ? transcriptions.map(item => <div className={`transcript-line ${item.participantInfo.identity === room.localParticipant.identity ? 'caller' : 'assistant'}`} key={item.streamInfo.id}><strong>{item.participantInfo.identity === room.localParticipant.identity ? 'You' : 'Assistant'}</strong><p>{item.text}</p></div>) : <div className="transcript-empty"><Mic size={21} /><p>{copy.empty}</p><small>{copy.emptyHint}</small></div>}</div>
     <div className="call-controls"><TrackToggle source={Track.Source.Microphone} showIcon onChange={enabled => setMuted(!enabled)} disabled={ending}>{muted ? 'Unmute' : 'Mute'}</TrackToggle><button className="button end-call" disabled={ending} onClick={() => { void finish('Ended by you'); void room.disconnect(); }}>{ending ? <LoaderCircle size={16} className="spin" /> : <PhoneOff size={16} />}End call</button></div>
-    <p className="privacy-caption">Transcript stays in memory. No audio recording is created by this app.</p>
+    <p className="privacy-caption">{copy.privacy}</p>
   </>;
 }

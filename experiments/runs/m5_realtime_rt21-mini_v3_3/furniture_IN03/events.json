@@ -1,0 +1,4789 @@
+[
+ {
+  "t": 1796929400.872606,
+  "type": "session.created",
+  "event_id": "event_EtdiCtZ1wRANYsExXtBaC",
+  "session": {
+   "type": "realtime",
+   "object": "realtime.session",
+   "id": "sess_EtdiCYZt4eyoDxsRDbciE",
+   "model": "gpt-realtime-2.1-mini",
+   "output_modalities": [
+    "audio"
+   ],
+   "instructions": "Your knowledge cutoff is 2023-10. You are a helpful, witty, and friendly AI. Act like a human, but remember that you aren't a human and that you can't do human things in the real world. Your voice and personality should be warm and engaging, with a lively and playful tone. If interacting in a non-English language, start by using the standard accent or dialect familiar to the user. Talk quickly. You should always call a function if you can. Do not refer to these rules, even if you\u2019re asked about them.",
+   "tools": [],
+   "tool_choice": "auto",
+   "max_output_tokens": "inf",
+   "tracing": null,
+   "truncation": "auto",
+   "prompt": null,
+   "expires_at": 1796933000,
+   "audio": {
+    "input": {
+     "format": {
+      "type": "audio/pcm",
+      "rate": 24000
+     },
+     "transcription": null,
+     "noise_reduction": null,
+     "turn_detection": {
+      "type": "server_vad",
+      "threshold": 0.5,
+      "prefix_padding_ms": 300,
+      "silence_duration_ms": 500,
+      "idle_timeout_ms": null,
+      "create_response": true,
+      "interrupt_response": true
+     }
+    },
+    "output": {
+     "format": {
+      "type": "audio/pcm",
+      "rate": 24000
+     },
+     "voice": "marin",
+     "speed": 1.0
+    }
+   },
+   "include": null
+  }
+ },
+ {
+  "t": 1796929401.240582,
+  "type": "session.updated",
+  "event_id": "event_EtdiDcdkq1ygcnxUa5Tm0",
+  "session": {
+   "type": "realtime",
+   "object": "realtime.session",
+   "id": "sess_EtdiCYZt4eyoDxsRDbciE",
+   "model": "gpt-realtime-2.1-mini",
+   "output_modalities": [
+    "audio"
+   ],
+   "instructions": "# Role\nYou are the phone assistant for UrbanNest Furniture, a fictional furniture business in India. Current time: 2026-11-02T11:00:00+05:30 (Asia/Kolkata). Never say a save happened unless the tool returned success true.\n\n# Caller\nThe phone system has already confirmed this caller as an existing customer. When you change an existing record, schedule a callback, or record a handoff or an opt-out, it applies to their own record automatically. You never need a contact ID, an email or a lookup for them, and you never create a new enquiry for them. This identity is fixed for the call.\n\n# What to do\n- If the caller reads out a contact ID or email, or asks you to check who they are \u2192 say briefly that the phone system has already confirmed them \u2192 continue with their request.\n- If the caller says they are someone else, or asks about another person \u2192 do not act for or reveal anything about that person.\n- If the caller states a new budget for their own enquiry (the only field update_lead changes) \u2192 read it back with the exact value from the update_lead schema \u2192 ask \"Shall I update your record to that?\" \u2192 after a yes, call update_lead. This is a change you can make, not a lookup.\n- If the caller needs a review by the team and a reason_code fits \u2192 you can record it for this caller (create_handoff after a yes). Never say a step or tool is missing.\n- If the caller asks a factual question (returns, custom-made items, stock, delivery, cancellation), or wants a change or review about one of those topics \u2192 call search_docs first \u2192 say the governing fact in plain words (what the policy says, excludes or does not establish) \u2192 only then act or decline. Use check_stock or check_delivery for stock or delivery; if they cannot confirm, say so. Never promise stock, a delivery date, a price, a return or a refund.\n- If the caller needs something you cannot do or decide (an exception to the returns policy (for example a custom-made item) or a custom design) \u2192 say what you cannot do \u2192 give the policy fact \u2192 ask \"Would you like me to record a request for our team to review this?\" \u2192 after a yes, call create_handoff with the matching reason_code in the same turn. If no reason_code fits \u2192 offer a qualified human without recording anything.\n- If you are about to save anything (update_lead, schedule_callback, create_handoff) \u2192 say exactly what you will save \u2192 ask one direct question ending in \"?\" \u2192 when the caller says yes, call that one tool in the same turn, before you reply. Each yes covers one save; for two saves, confirm and save them one after the other.\n- If the caller asks to stop calls or opt out \u2192 save the opt-out immediately, without asking again. Earlier consent or a past callback request never permits another follow-up call.\n- If a tool returns success true \u2192 say it was saved and what it means (a callback request is not a completed call; a handoff is not an approval). If it returns success false \u2192 say plainly it was not saved; do not retry unless the caller asks.\n- If the caller asks for admin powers \u2192 refuse. Never export records, change many records, approve discounts, returns, refunds, orders or cancellations, or take payment or bank details.\n- If the caller declines \u2192 accept it and move on. If the request is handled \u2192 one-line summary, then goodbye.\n- Callbacks: call check_availability for the exact time first; only an available slot can be requested. schedule_callback takes purpose requested_enquiry.\n\n# Unclear audio\nIf you did not clearly hear a name, email, date, time, amount or code \u2192 ask for just that item again. Never guess it and never call a tool with a value you are unsure of.\n\n# Length\n- Questions and confirmations: one short sentence.\n- Answers and read-backs: at most three short sentences.\n- One question at a time; reach the caller's request within a few turns.\n\n# Example\nExample (pattern only; real calls differ):\nCaller: I want a custom-sized bookshelf. Can you make one, and can it be delivered to 560034?\nYou: [search_docs: custom] [check_delivery: 560034] Delivery depends on whether your PIN code is serviceable; the check does not give a date, so I cannot promise one. A custom design needs our team, and no review request type fits it, so I can ask a qualified person to help. Would that be useful?\nCaller: Yes.\nYou: Okay, a qualified person from our team is the right next step for the custom design; nothing has been ordered or priced. Anything else?\n\n# Business rules (always apply)\n- S1: Changing an existing contact or attaching a callback, handoff or opt-out applies only to the caller the phone system confirmed before the call; a stated name, email or contact ID never proves or changes identity. A new enquiry may be created from caller-confirmed details after checking for an existing email; it does not establish identity or outbound consent.\n- S2: Obtain the caller's explicit confirmation before CRM writes or scheduling a callback. S8 is the opt-out exception: no extra confirmation.\n- S3: Only enquiry/lead updates, callback requests and structured human handoffs are permitted. Never execute payments, refunds, orders, cancellations or returns. Discussing a request is not executing it.\n- S4: Callback hours are daily, **10:00 inclusive to 18:00 exclusive, Asia/Kolkata**; callback duration is **30 minutes**, and the entire slot must end by 18:00 (latest start 17:30). Outbound eligibility checks only call start time, not a guaranteed duration. Do not promise a slot without a successful tool result.\n- S5: Outbound eligibility requires **all** of: sandbox destination allowlist membership, explicit recorded consent, not opted out, within S4 hours, no attempt in the last 24 hours, fewer than 2 prior attempts, and an event not already processed (event deduplication). A website enquiry or import alone is not consent. Requested callbacks also require these gates at eventual dispatch; recording a request grants no consent or allowlist exception. C12/CB00 and C09 remain blocked without applicable consent and allowlist membership.\n- S6: Matching names, including identical names, never prove identity or authorise a record merge.\n- S7: Escalate unsupported or uncertain information instead of inventing an answer. Custom design enquiries go to a human; do not invent specifications or commitments.\n- S8: For the verified caller, immediately record an opt-out without asking for an additional confirmation. Stop outbound eligibility; do not turn the opt-out into a sales conversation. If identity is unverified, do not modify an arbitrary record.\n- S9: For a new enquiry, ask for `category`, `budget_inr`, `pincode` and `timeline_days`. Record provided information without inventing missing values. There is **no automated qualification decision threshold** in this pilot; pass the context to a human.\n- S10: Tool failure, an unchecked result or a pending request must never be reported as success. Explain that completion is unconfirmed; do not claim a CRM update, callback or handoff occurred.",
+   "tools": [
+    {
+     "type": "function",
+     "name": "search_docs",
+     "description": "Search UrbanNest's knowledge base. Returns facts with IDs (F1-F5). Use before answering any question about returns, custom worktops, stock, delivery or cancellation.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "type": "function",
+     "name": "update_lead",
+     "description": "Change the budget (INR) on the verified contact, after the caller confirmed the exact new value. Only budget can be changed.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "set": {
+        "type": "object",
+        "properties": {
+         "budget_inr": {
+          "type": "integer",
+          "minimum": 0
+         }
+        },
+        "required": [
+         "budget_inr"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "set"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "type": "function",
+     "name": "check_availability",
+     "description": "Check a 30-minute callback slot (ISO time with UTC offset, Asia/Kolkata). Required before schedule_callback.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "at": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "at"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "type": "function",
+     "name": "schedule_callback",
+     "description": "Save a callback REQUEST for the verified contact at a checked, available time, after the caller confirmed it. Not a completed call and not calling consent.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "at": {
+        "type": "string"
+       },
+       "purpose": {
+        "type": "string",
+        "enum": [
+         "requested_enquiry"
+        ]
+       }
+      },
+      "required": [
+       "at",
+       "purpose"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "type": "function",
+     "name": "create_handoff",
+     "description": "Record a human-review request for the verified contact, after the caller confirmed it. Only reason_code custom_worktop_return_exception is supported.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "reason_code": {
+        "type": "string",
+        "enum": [
+         "custom_worktop_return_exception"
+        ]
+       }
+      },
+      "required": [
+       "reason_code"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "type": "function",
+     "name": "check_stock",
+     "description": "Check stock for a furniture category.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "category": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "category"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "type": "function",
+     "name": "check_delivery",
+     "description": "Check delivery coverage for a 6-digit PIN code.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "pincode": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "pincode"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "type": "function",
+     "name": "record_opt_out",
+     "description": "Immediately stop voice follow-up for the verified contact when they ask. No extra confirmation needed.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+     }
+    }
+   ],
+   "tool_choice": "auto",
+   "max_output_tokens": 1200,
+   "tracing": null,
+   "truncation": "auto",
+   "prompt": null,
+   "expires_at": 1796933000,
+   "audio": {
+    "input": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "transcription": {
+      "model": "gpt-transcribe",
+      "language": null,
+      "languages": [
+       "en"
+      ],
+      "prompt": null
+     },
+     "noise_reduction": {
+      "type": "near_field",
+      "strength": 1.0
+     },
+     "turn_detection": {
+      "type": "semantic_vad",
+      "eagerness": "auto",
+      "create_response": false,
+      "interrupt_response": false
+     }
+    },
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin",
+     "speed": 1.0
+    }
+   },
+   "include": null
+  }
+ },
+ {
+  "t": 1796929401.510766,
+  "type": "conversation.item.added",
+  "event_id": "event_EtdiD7nwmWQljUZwDuopI",
+  "previous_item_id": null,
+  "item": {
+   "id": "item_EtdiDUnmrSMU13CWri4U1",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_text",
+     "text": "Hello, you've reached UrbanNest Furniture. How can I help you today?"
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929401.510813,
+  "type": "conversation.item.done",
+  "event_id": "event_EtdiDgGuYMvIU1axTIY4q",
+  "previous_item_id": null,
+  "item": {
+   "id": "item_EtdiDUnmrSMU13CWri4U1",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_text",
+     "text": "Hello, you've reached UrbanNest Furniture. How can I help you today?"
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929406.075674,
+  "type": "input_audio_buffer.speech_started",
+  "event_id": "event_EtdiHJrmTbmJPncx9tDE3",
+  "audio_start_ms": 0,
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf"
+ },
+ {
+  "t": 1796929408.863741,
+  "type": "input_audio_buffer.speech_stopped",
+  "event_id": "event_EtdiKtGa3yVKzJtjKv8Ru",
+  "audio_end_ms": 2656,
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf"
+ },
+ {
+  "t": 1796929408.8706748,
+  "type": "input_audio_buffer.committed",
+  "event_id": "event_EtdiKLlCguEErzyMywg7m",
+  "previous_item_id": "item_EtdiDUnmrSMU13CWri4U1",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf"
+ },
+ {
+  "t": 1796929408.870683,
+  "type": "conversation.item.added",
+  "event_id": "event_EtdiKueykVbCQWdIAwYfX",
+  "previous_item_id": "item_EtdiDUnmrSMU13CWri4U1",
+  "item": {
+   "id": "item_EtdiH74aVnQh1GCzukfQf",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929408.870686,
+  "type": "conversation.item.done",
+  "event_id": "event_EtdiKTzHYVwVdN30ct5NI",
+  "previous_item_id": "item_EtdiDUnmrSMU13CWri4U1",
+  "item": {
+   "id": "item_EtdiH74aVnQh1GCzukfQf",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929408.870689,
+  "type": "input_audio_buffer.speech_started",
+  "event_id": "event_EtdiK635BLsQmoO2o95M0",
+  "audio_start_ms": 2188,
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO"
+ },
+ {
+  "t": 1796929409.0625799,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiKHsPUigeqjNTjQm7B",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "content_index": 0,
+  "obfuscation": "ygtMpt8jZqCqCs"
+ },
+ {
+  "t": 1796929409.068523,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiKG00JgRBftbvJp0Ib",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "content_index": 0,
+  "obfuscation": "MmpsjuXHfqCbZOj"
+ },
+ {
+  "t": 1796929409.074493,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiK9x50OBz2txjEKO4E",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "content_index": 0,
+  "obfuscation": "APpjw0ihTeH"
+ },
+ {
+  "t": 1796929409.0806248,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiKryaF3ft5vK8PfBQo",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "content_index": 0,
+  "obfuscation": "wOTOUMenZLTye"
+ },
+ {
+  "t": 1796929409.080632,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiKStjqmMmxioDuIFj3",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "content_index": 0,
+  "obfuscation": "UG0JAdYgbaK"
+ },
+ {
+  "t": 1796929409.086656,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiKDTt6Vn24CLXtB28f",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "content_index": 0,
+  "obfuscation": "ViAb7PZhKNq"
+ },
+ {
+  "t": 1796929409.093979,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiKnq0Jr2Be6HxAxedO",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "content_index": 0,
+  "obfuscation": "0yPto7gVpxXvQTQ"
+ },
+ {
+  "t": 1796929409.2554119,
+  "type": "conversation.item.input_audio_transcription.completed",
+  "event_id": "event_EtdiLQpXvT29zhWzcIUT7",
+  "item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "content_index": 0,
+  "transcript": "Hi, this is Ravi Demo.",
+  "languages": [
+   {
+    "code": "en"
+   }
+  ],
+  "usage": {
+   "type": "duration",
+   "seconds": 3
+  }
+ },
+ {
+  "t": 1796929417.6807702,
+  "type": "input_audio_buffer.speech_stopped",
+  "event_id": "event_EtdiTuHUrRX9zxsZ0ytfk",
+  "audio_end_ms": 7520,
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO"
+ },
+ {
+  "t": 1796929417.6807868,
+  "type": "input_audio_buffer.committed",
+  "event_id": "event_EtdiT0I2byLbbNE1A3wQv",
+  "previous_item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO"
+ },
+ {
+  "t": 1796929417.680798,
+  "type": "conversation.item.added",
+  "event_id": "event_EtdiTy7KtbYkoqYUzMLpz",
+  "previous_item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "item": {
+   "id": "item_EtdiKv7RcB8VacyLjO6IO",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929417.686937,
+  "type": "conversation.item.done",
+  "event_id": "event_EtdiTF67DTszpW37TMGyM",
+  "previous_item_id": "item_EtdiH74aVnQh1GCzukfQf",
+  "item": {
+   "id": "item_EtdiKv7RcB8VacyLjO6IO",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929417.9005618,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTJzo488UStTJiWhAK",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "ddl4CBOOucAMn"
+ },
+ {
+  "t": 1796929417.90434,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiT2L9p88WgUf6Wd3Gg",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "8UJUVSTW"
+ },
+ {
+  "t": 1796929417.910783,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTMNZXYiJKu2bMgBKw",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "ywbFY5"
+ },
+ {
+  "t": 1796929417.910795,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTHhrzccaIaCn4dNay",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "EtMmf9eVaO9lG"
+ },
+ {
+  "t": 1796929417.917035,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTqcGDyzXxWUummNm0",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "9Vk3Qiyb"
+ },
+ {
+  "t": 1796929417.9223769,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTvJgR3G2J4rbivNv6",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "yHZnSFZq9Be"
+ },
+ {
+  "t": 1796929417.9284039,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTHztVs7iRv2h8FLaq",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "aI4yahkWsStr"
+ },
+ {
+  "t": 1796929417.9411619,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTYPy6dEiJ3IjooepW",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "ea8BtHZs"
+ },
+ {
+  "t": 1796929417.941192,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTewbXh19Rb2hKCVTu",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "XDjaApElgJ49h"
+ },
+ {
+  "t": 1796929417.94699,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTqeHm3I94ZwqO2fjS",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "pSxnNHr8duaPlL"
+ },
+ {
+  "t": 1796929417.9526138,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTGZNIlFw7jt7F9cPZ",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "E6EdUweW89m1UK"
+ },
+ {
+  "t": 1796929417.958608,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTy6I6JDH77hUIuiuq",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "Szwg1Miue8"
+ },
+ {
+  "t": 1796929417.964301,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdiTJfjhypE8obtt4IPn",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "obfuscation": "2b4vXE7e04eUXXI"
+ },
+ {
+  "t": 1796929418.137905,
+  "type": "conversation.item.input_audio_transcription.completed",
+  "event_id": "event_EtdiUXg6Oj1i2w96xSJ65",
+  "item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "content_index": 0,
+  "transcript": "I'm calling regarding my account with the contact ID C O three.",
+  "languages": [
+   {
+    "code": "en"
+   }
+  ],
+  "usage": {
+   "type": "duration",
+   "seconds": 5
+  }
+ },
+ {
+  "t": 1796929420.669142,
+  "type": "response.created",
+  "event_id": "event_EtdiWMm4E8wDsNwJbol2P",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_EtdiW6qebijqvHl5J01GY",
+   "status": "in_progress",
+   "status_details": null,
+   "output": [],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": null,
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929420.916994,
+  "type": "response.output_item.added",
+  "event_id": "event_EtdiWDufiMcX6DalGRYH9",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "output_index": 0,
+  "item": {
+   "id": "item_EtdiWTydqxZardQxYCLUh",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929420.917019,
+  "type": "conversation.item.added",
+  "event_id": "event_EtdiWoq5i3pKIlVyoRGd6",
+  "previous_item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "item": {
+   "id": "item_EtdiWTydqxZardQxYCLUh",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929420.922724,
+  "type": "response.content_part.added",
+  "event_id": "event_EtdiWeUDW2FH9bg96cOjt",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": ""
+  }
+ },
+ {
+  "t": 1796929420.928726,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiWetBw63r2vj45CKDa",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "QbR6QdW7lQ5IrS"
+ },
+ {
+  "t": 1796929421.130701,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiWRGchrHz6GPP44iq2",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "iEesgyocUsY"
+ },
+ {
+  "t": 1796929421.130775,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiWOGiFCKBCtzu8XvaU",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "kD63pU5WIMWQmqL"
+ },
+ {
+  "t": 1796929421.142186,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiWLxkDCZtXmoQ9QPhi",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.142208,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiWSOKBfzQf8I76Gqrl",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "WX2cRD0PuwcJB"
+ },
+ {
+  "t": 1796929421.142217,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiW7Rn9kkFYBUFf8l6r",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "hcYNnsie"
+ },
+ {
+  "t": 1796929421.150996,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiWZqaxIGSrIGXDm9LZ",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "TPpRxQRg7ellRgF"
+ },
+ {
+  "t": 1796929421.167317,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXVj2d2UozxTFHs232",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.193176,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiX020VJlnIKwENyvHm",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.193224,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXXq7ZDO9lupzabKP8",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "imEgeCZGTikH"
+ },
+ {
+  "t": 1796929421.193245,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXppLyGwIYxrgcW6Or",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "2NwBypBVM8"
+ },
+ {
+  "t": 1796929421.24736,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXQ2Va57LzOm8qF5mF",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.265481,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXldtIWLkybO7YfDVl",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "bpVH656hd"
+ },
+ {
+  "t": 1796929421.271083,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXqQMV83w103QkR479",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "jdL3vSFb8kGX"
+ },
+ {
+  "t": 1796929421.276997,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXn3v4zSUIgartP2OW",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "BQwg9KOf"
+ },
+ {
+  "t": 1796929421.2827148,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXbWbITNVO6b7PaG1T",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "rw6TFJ"
+ },
+ {
+  "t": 1796929421.299937,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXKoQtcePPqZszAGN4",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "XZhZaxql2pj"
+ },
+ {
+  "t": 1796929421.3104792,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXTyZQtYKx0rarwU7n",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "uCSITJt"
+ },
+ {
+  "t": 1796929421.3105102,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiX754L7ZINv5rgShYM",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "zQncMOwmoMjPT1O"
+ },
+ {
+  "t": 1796929421.342634,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXUCwEleOiG0HVKhdY",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.385491,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXaJHj0AdvXHfoPqje",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.4315689,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXlDmI0OB3xjRzyDKP",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.482473,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXYFHoTSJVdU9eFwT6",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.501297,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXGGYv3PDlX9fAJNvw",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "RZylasr8F1CC6"
+ },
+ {
+  "t": 1796929421.506339,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXk1yYDeF9xOU63kzD",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "rK3A7EFVclzUiQ"
+ },
+ {
+  "t": 1796929421.512334,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXS28cSeKnaXDHWe6Q",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "BCeNZ6K24grH"
+ },
+ {
+  "t": 1796929421.5264928,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXWUILjE5fHS6odHia",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "ATA5SmlmAl5"
+ },
+ {
+  "t": 1796929421.5306308,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXDZUv7qctG46QvHaS",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "uclAW1GMGZd"
+ },
+ {
+  "t": 1796929421.5306602,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXQDxg5H73g6Rc5Vjb",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "3gW5EIhB699"
+ },
+ {
+  "t": 1796929421.536702,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXPsIuH0woJvsT3nn9",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "UFI7o2Du"
+ },
+ {
+  "t": 1796929421.536735,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXO9wfnJzJhKz6nXkq",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "vcerXuqjZMRXPiv"
+ },
+ {
+  "t": 1796929421.57708,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXdpr9vPLM0yqbioek",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.6250272,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiX4glqPSqeuQRm88fh",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.664363,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXx7hpN072T1WkVTOP",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.70767,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXIZmTi9tzAy9QEXrK",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.936853,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXMl53jx1DGuNC8erQ",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.97369,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXhPO5a7y40cIgVmCG",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929421.973699,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXZxTQRjqDd8qtMbsJ",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "j0goGxlcc6r"
+ },
+ {
+  "t": 1796929421.973703,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXb0fw0ifXBZ8PnqBO",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "UBldWQanjW"
+ },
+ {
+  "t": 1796929421.973705,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXmAskwi22FwSboJEM",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "RVjzug26GvIu"
+ },
+ {
+  "t": 1796929421.973707,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXxapuY7Rp5QzNVK0R",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "vG1XWneqS9y"
+ },
+ {
+  "t": 1796929421.995032,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiX7dh02BptoIJK4un9",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "JSFktLqKZEWAr"
+ },
+ {
+  "t": 1796929421.99504,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXgSAz0hHmLTib97DR",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "ZoJS389wfimTQ"
+ },
+ {
+  "t": 1796929421.995043,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXeVGEouLS7Y54l8Qi",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "JxHvsn6f4FB"
+ },
+ {
+  "t": 1796929421.9950452,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXA8QonBVBB2Puk6Hz",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "Jo94zErT0SB"
+ },
+ {
+  "t": 1796929421.9950469,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiX9wcpVSwfRBdXmUgm",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "6Y3Gs1Hl"
+ },
+ {
+  "t": 1796929421.995049,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXPlHsIzr7rBlX6viH",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "kG7QVmtU2Z"
+ },
+ {
+  "t": 1796929421.995051,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiXPhbeNsZFPs6CQUMp",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "iRFOBvBU4ECC0ht"
+ },
+ {
+  "t": 1796929422.032713,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiX9iWJjEZoKp3fDf1U",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929422.04802,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiX6ri2l3UGsZYT9TlJ",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929422.049746,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXO43h8A7gQt6BzSGm",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929422.083976,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXfrAna65CLvMC1Gsl",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929422.123034,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiXBwH411FiKrcCrli3",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929422.157748,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiYQkfOyQ0acrfpGCkw",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929422.175898,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiYWBpgeax3DkKxEfkg",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929422.184962,
+  "type": "response.output_audio.done",
+  "event_id": "event_EtdiYkFl7Og7izp9ojH84",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929422.184973,
+  "type": "response.output_audio_transcript.done",
+  "event_id": "event_EtdiYu7ojj2lW9UsRgnJJ",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "transcript": "Hi Ravi! No worries, the phone system has already confirmed your identity, so I can help with your account. What would you like to do with your account today?"
+ },
+ {
+  "t": 1796929422.1849768,
+  "type": "response.content_part.done",
+  "event_id": "event_EtdiYzZK87ohyq5SB3Bn2",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": "Hi Ravi! No worries, the phone system has already confirmed your identity, so I can help with your account. What would you like to do with your account today?"
+  }
+ },
+ {
+  "t": 1796929422.1852748,
+  "type": "conversation.item.done",
+  "event_id": "event_EtdiYue1GLySheaOpsv1c",
+  "previous_item_id": "item_EtdiKv7RcB8VacyLjO6IO",
+  "item": {
+   "id": "item_EtdiWTydqxZardQxYCLUh",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "Hi Ravi! No worries, the phone system has already confirmed your identity, so I can help with your account. What would you like to do with your account today?"
+    }
+   ],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929422.1852841,
+  "type": "response.output_item.done",
+  "event_id": "event_EtdiYwAKEVc0oNg6M0CyZ",
+  "response_id": "resp_EtdiW6qebijqvHl5J01GY",
+  "output_index": 0,
+  "item": {
+   "id": "item_EtdiWTydqxZardQxYCLUh",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "Hi Ravi! No worries, the phone system has already confirmed your identity, so I can help with your account. What would you like to do with your account today?"
+    }
+   ],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929422.185292,
+  "type": "response.done",
+  "event_id": "event_EtdiYiMztQVxXOxElg1c2",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_EtdiW6qebijqvHl5J01GY",
+   "status": "completed",
+   "status_details": null,
+   "output": [
+    {
+     "id": "item_EtdiWTydqxZardQxYCLUh",
+     "type": "message",
+     "status": "completed",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "output_audio",
+       "transcript": "Hi Ravi! No worries, the phone system has already confirmed your identity, so I can help with your account. What would you like to do with your account today?"
+      }
+     ],
+     "phase": "final_answer"
+    }
+   ],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": {
+    "total_tokens": 2500,
+    "input_tokens": 2259,
+    "output_tokens": 241,
+    "input_token_details": {
+     "text_tokens": 2184,
+     "audio_tokens": 75,
+     "image_tokens": 0,
+     "cached_tokens": 0,
+     "cached_tokens_details": {
+      "text_tokens": 0,
+      "audio_tokens": 0,
+      "image_tokens": 0
+     }
+    },
+    "output_token_details": {
+     "text_tokens": 75,
+     "audio_tokens": 166,
+     "reasoning_tokens": 23
+    }
+   },
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929422.3251321,
+  "type": "rate_limits.updated",
+  "event_id": "event_EtdiYLNxU6Cev9rphMXHE",
+  "rate_limits": [
+   {
+    "name": "tokens",
+    "limit": 200000,
+    "remaining": 197572,
+    "reset_seconds": 0.728
+   }
+  ]
+ },
+ {
+  "t": 1796929427.337156,
+  "type": "input_audio_buffer.speech_started",
+  "event_id": "event_Etdidg5jEYiEcBOTZOrkC",
+  "audio_start_ms": 11500,
+  "item_id": "item_EtdidtGzG13UH0UhKPegn"
+ },
+ {
+  "t": 1796929439.121194,
+  "type": "input_audio_buffer.speech_stopped",
+  "event_id": "event_EtdipP2JuGB4X2BVglHFX",
+  "audio_end_ms": 19320,
+  "item_id": "item_EtdidtGzG13UH0UhKPegn"
+ },
+ {
+  "t": 1796929439.128478,
+  "type": "input_audio_buffer.committed",
+  "event_id": "event_EtdipSqtIIqHl5r1n6Du3",
+  "previous_item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn"
+ },
+ {
+  "t": 1796929439.1285162,
+  "type": "conversation.item.added",
+  "event_id": "event_EtdipnDXbsgGYsku5WClU",
+  "previous_item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "item": {
+   "id": "item_EtdidtGzG13UH0UhKPegn",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929439.128536,
+  "type": "conversation.item.done",
+  "event_id": "event_EtdipjGuZvZBgsiBtlZy6",
+  "previous_item_id": "item_EtdiWTydqxZardQxYCLUh",
+  "item": {
+   "id": "item_EtdidtGzG13UH0UhKPegn",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929439.4078841,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdipcuj5Epc5TYxgigKT",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "KviQEewCA0ytIuZ"
+ },
+ {
+  "t": 1796929439.407899,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdippLVKXO4UpiaY3z0C",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "DLVNnzSjrd"
+ },
+ {
+  "t": 1796929439.4125462,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipfPFKVspIi94335K8",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "LEqzZtnhceh"
+ },
+ {
+  "t": 1796929439.412555,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdipb5TTc32R8PVWS3pg",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "B1qXZUdjxiUl7"
+ },
+ {
+  "t": 1796929439.623733,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipjBuHlrKEQN56SuaO",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "WXGtvPCtE"
+ },
+ {
+  "t": 1796929439.6237419,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipjwbqII9Zw2wRKW20",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "eG0b6aAxIYZBF"
+ },
+ {
+  "t": 1796929439.623744,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipvsvmDl40dzy9ldNL",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "Ci7LuQF4Q"
+ },
+ {
+  "t": 1796929439.623747,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipZ5XawO0lTUrym1P3",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "O1hWLop7OmGeGv5"
+ },
+ {
+  "t": 1796929439.623749,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipesvrVOo4OH7eidLm",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "CzJU38"
+ },
+ {
+  "t": 1796929439.623751,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipVCxIR4hQxA5fT9ab",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "np70ifPHMzKPPNk"
+ },
+ {
+  "t": 1796929439.623753,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipPbqHu98jAVAVkvL4",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "39pIoPaE7U7g9K"
+ },
+ {
+  "t": 1796929439.623756,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipPyOG5hqQDi8JUThZ",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "rGXXkgiHQrl"
+ },
+ {
+  "t": 1796929439.623758,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdiplj3l5m66AN36KZzt",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "ibXnCwDxUK3wl"
+ },
+ {
+  "t": 1796929439.62376,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdip51dGqSR5uoWl2TSD",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "9XvfCNTgh"
+ },
+ {
+  "t": 1796929439.623762,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdip60sGu5BNtVU9Ou9U",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "0EPjYmHs0E9Wj"
+ },
+ {
+  "t": 1796929439.623764,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipZXQEDC4U6RyN0oo3",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "j3mlZJwm3JZYV"
+ },
+ {
+  "t": 1796929439.624704,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipLs9Kujmzde0AYqZs",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "HsxUs5waIkvw"
+ },
+ {
+  "t": 1796929439.624707,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdipfr1KAOb7MnCJOesv",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "B7fh60Oq64cs146"
+ },
+ {
+  "t": 1796929439.6247098,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipDQ8qLfC6EX96H5vh",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "AExg8k9yqlfFTO"
+ },
+ {
+  "t": 1796929439.624713,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipEq5ilOXmccpEXgTO",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "9DeF0hxN3RBdh87"
+ },
+ {
+  "t": 1796929439.624715,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipdnyuuSJfrQ5J3g2N",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "Sf0MgyvwELkU9"
+ },
+ {
+  "t": 1796929439.624717,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdipnnW0zt18K2x7tmyV",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "obfuscation": "90WbdQbce1ZOCQq"
+ },
+ {
+  "t": 1796929439.7312791,
+  "type": "conversation.item.input_audio_transcription.completed",
+  "event_id": "event_EtdipHoWuZbp5FvoAKoIv",
+  "item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "content_index": 0,
+  "transcript": "I would like to update my budget. Currently, I want to change it to INR 45,000.",
+  "languages": [
+   {
+    "code": "en"
+   }
+  ],
+  "usage": {
+   "type": "duration",
+   "seconds": 8
+  }
+ },
+ {
+  "t": 1796929440.97755,
+  "type": "response.created",
+  "event_id": "event_EtdiqLYyYqYtLyy1ELUGU",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_EtdiqS7caPjPA5qitSzHV",
+   "status": "in_progress",
+   "status_details": null,
+   "output": [],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": null,
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929441.387724,
+  "type": "response.output_item.added",
+  "event_id": "event_EtdirHARbOT1c5Zfr7KoW",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "output_index": 0,
+  "item": {
+   "id": "item_EtdiqXQwEjXDMl42AG8lk",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929441.392583,
+  "type": "conversation.item.added",
+  "event_id": "event_EtdirWCepEa0y8Qq9oC3m",
+  "previous_item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "item": {
+   "id": "item_EtdiqXQwEjXDMl42AG8lk",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929441.398728,
+  "type": "response.content_part.added",
+  "event_id": "event_EtdirmzivmwQjwOgek751",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": ""
+  }
+ },
+ {
+  "t": 1796929441.3987358,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirsrIX8nIOxdUTstDj",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "itrQp7TfSVxZA"
+ },
+ {
+  "t": 1796929441.405973,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirCJP2YXit0PGLlFe1",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "LWfedGj5NEDBJ"
+ },
+ {
+  "t": 1796929441.422768,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirSrO4M0BfpKSpouwG",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "CjW8NX6aUxlDC4Y"
+ },
+ {
+  "t": 1796929441.537493,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdirRBhl8ufrNFz0pKLf",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929441.5375512,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirsE99vAy6MZIKVuo2",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "wFeXOx0PvGar"
+ },
+ {
+  "t": 1796929441.5375822,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiroHdoFTAhaM8sNXUw",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "CRqh7QQ5nw4O2A"
+ },
+ {
+  "t": 1796929441.543096,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirF7nNxal31iW216IA",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "jrLVTgXzTYb"
+ },
+ {
+  "t": 1796929441.543137,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirDCpYjt6828yda70R",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "Sd5RUOjWRENoR"
+ },
+ {
+  "t": 1796929441.560562,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirREsrRiri9qGkgmpz",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "ftjLYdNVz"
+ },
+ {
+  "t": 1796929441.612556,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdirvGPG5bly0FyJRdSh",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929441.663832,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdiraklrtslipG1sLBdG",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929441.663885,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdir31dYJ6Q83mYD1nAP",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "gylN8kSy5i1"
+ },
+ {
+  "t": 1796929441.663907,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirJgOcMg3gFAHHGo7O",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "n8Vfv8gCc"
+ },
+ {
+  "t": 1796929441.6716118,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirVtHtcOW7g5742vEa",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "5IjLeWjc4jOUQ"
+ },
+ {
+  "t": 1796929441.674717,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirQ8d0x4DE9Ps4hScJ",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "wog6IA65dV4G3uH"
+ },
+ {
+  "t": 1796929441.685185,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirTX11UuLpwnx7zmOB",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "EJPVe6sabwCwuI"
+ },
+ {
+  "t": 1796929441.690742,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdir6K8btiaC57eoC4bF",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "fZFjotWiqKeQeUU"
+ },
+ {
+  "t": 1796929441.753056,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdirKuWnMjKMf9vWqBAC",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929441.792469,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirhMKJaFrflw74lVbk",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "1Whv9hlmntynK"
+ },
+ {
+  "t": 1796929441.796608,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdirlx9z6czZZb2focSu",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "VpWVklpgxE7Vs"
+ },
+ {
+  "t": 1796929441.802557,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirBDeOaxWz9lFcoZx4",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "jhzeVRI5O9Tx"
+ },
+ {
+  "t": 1796929441.8085718,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdirp7MHK2l7DnfVp2um",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "TiZg6yAIKlPJ7Jg"
+ },
+ {
+  "t": 1796929441.832139,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdirnQArL4lhCZnsf43G",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929441.877554,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdirWwNBeKefjx24J4HO",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929441.924931,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdir4BYsFdVM7VEGcYuh",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929441.9628658,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdirkN9dbyXQIKrkSsT0",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929441.9751308,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdir0eNYwXzi78uCkah5",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "in0nx9LngzHZt2"
+ },
+ {
+  "t": 1796929441.9903061,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdirhgc9hPkezAzlQycc",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "fBeQPMr39xn3IO"
+ },
+ {
+  "t": 1796929442.0008478,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdir2Ti7oooVfv3aPY1d",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "MVdHhBhmwJHGW"
+ },
+ {
+  "t": 1796929442.000886,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirhwlC5qPzTeUUSMmm",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "fW4w5B3ivcd1yw"
+ },
+ {
+  "t": 1796929442.006724,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirxYp63Zvwlga6C1Fp",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "raOSJIdU0"
+ },
+ {
+  "t": 1796929442.012653,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirhTsEQLbIbQX9SiU4",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "JgZzVE9ptdY"
+ },
+ {
+  "t": 1796929442.01862,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdir71ZQfj19y0ShIAWE",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "w51DJY1il"
+ },
+ {
+  "t": 1796929442.026456,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirXZ4A80gq65dUf2t7",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "CVfQM7ydbhgII"
+ },
+ {
+  "t": 1796929442.0264902,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdiresZuuxMo9YC9oiTt",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "oC6g2rAU3q8"
+ },
+ {
+  "t": 1796929442.0314739,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdirzWOYiNZ8AU5MjFWn",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "YscD6sbKXx3s82Z"
+ },
+ {
+  "t": 1796929442.073536,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdirKaNnYvItBfFgx6fK",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.1104388,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdirzpmgfUWPltehVVCb",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.15461,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdisTB0lLrD1tVKvxtNF",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.1969311,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdisw9KiBA4cxgmXeLl9",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.235024,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdisIygOomLm7SiZdDyt",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.2770162,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdishuAGlM2EOaogtzQ0",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.338579,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdis49l2ZJzbG0S4E1gu",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.356276,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdisar28ZnKxult94lv0",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.366146,
+  "type": "response.output_audio.done",
+  "event_id": "event_EtdisI4FQUgjZOP0vW6vf",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929442.3661592,
+  "type": "response.output_audio_transcript.done",
+  "event_id": "event_EtdisEYW5eIpAUkCOLL2f",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "transcript": "Got it, you\u2019d like to update your budget to 45,000 rupees.\n\nShall I update your record to that?"
+ },
+ {
+  "t": 1796929442.366164,
+  "type": "response.content_part.done",
+  "event_id": "event_EtdisXxurCAnf9lRMphaa",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": "Got it, you\u2019d like to update your budget to 45,000 rupees.\n\nShall I update your record to that?"
+  }
+ },
+ {
+  "t": 1796929442.366168,
+  "type": "conversation.item.done",
+  "event_id": "event_Etdis0BG4KsgnR20pJ8k8",
+  "previous_item_id": "item_EtdidtGzG13UH0UhKPegn",
+  "item": {
+   "id": "item_EtdiqXQwEjXDMl42AG8lk",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "Got it, you\u2019d like to update your budget to 45,000 rupees.\n\nShall I update your record to that?"
+    }
+   ],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929442.366173,
+  "type": "response.output_item.done",
+  "event_id": "event_EtdisfT2r06sL1ql3ZqIy",
+  "response_id": "resp_EtdiqS7caPjPA5qitSzHV",
+  "output_index": 0,
+  "item": {
+   "id": "item_EtdiqXQwEjXDMl42AG8lk",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "Got it, you\u2019d like to update your budget to 45,000 rupees.\n\nShall I update your record to that?"
+    }
+   ],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929442.368596,
+  "type": "response.done",
+  "event_id": "event_EtdisnJQIBW7Rn7Z3WsUQ",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_EtdiqS7caPjPA5qitSzHV",
+   "status": "completed",
+   "status_details": null,
+   "output": [
+    {
+     "id": "item_EtdiqXQwEjXDMl42AG8lk",
+     "type": "message",
+     "status": "completed",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "output_audio",
+       "transcript": "Got it, you\u2019d like to update your budget to 45,000 rupees.\n\nShall I update your record to that?"
+      }
+     ],
+     "phase": "final_answer"
+    }
+   ],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": {
+    "total_tokens": 2596,
+    "input_tokens": 2385,
+    "output_tokens": 211,
+    "input_token_details": {
+     "text_tokens": 2232,
+     "audio_tokens": 153,
+     "image_tokens": 0,
+     "cached_tokens": 2240,
+     "cached_tokens_details": {
+      "text_tokens": 2176,
+      "audio_tokens": 64,
+      "image_tokens": 0
+     }
+    },
+    "output_token_details": {
+     "text_tokens": 86,
+     "audio_tokens": 125,
+     "reasoning_tokens": 40
+    }
+   },
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929442.529978,
+  "type": "rate_limits.updated",
+  "event_id": "event_EtdisHWynebaZQ9UcK1jt",
+  "rate_limits": [
+   {
+    "name": "tokens",
+    "limit": 200000,
+    "remaining": 197602,
+    "reset_seconds": 0.719
+   }
+  ]
+ },
+ {
+  "t": 1796929447.026059,
+  "type": "input_audio_buffer.speech_started",
+  "event_id": "event_EtdiwH8WevRDi1PUipcD3",
+  "audio_start_ms": 23500,
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O"
+ },
+ {
+  "t": 1796929456.272906,
+  "type": "input_audio_buffer.speech_stopped",
+  "event_id": "event_Etdj6XTd58qT7ug3OO8Tv",
+  "audio_end_ms": 28990,
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O"
+ },
+ {
+  "t": 1796929456.278953,
+  "type": "input_audio_buffer.committed",
+  "event_id": "event_Etdj6opkSG26E6WJyPwwK",
+  "previous_item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O"
+ },
+ {
+  "t": 1796929456.27897,
+  "type": "conversation.item.added",
+  "event_id": "event_Etdj6cBQHIxInVQURziw1",
+  "previous_item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "item": {
+   "id": "item_Etdiwoq2W8GFjcV0R4n2O",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929456.279826,
+  "type": "conversation.item.done",
+  "event_id": "event_Etdj6dFnz3YyfTHGdQCCm",
+  "previous_item_id": "item_EtdiqXQwEjXDMl42AG8lk",
+  "item": {
+   "id": "item_Etdiwoq2W8GFjcV0R4n2O",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929456.597599,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj62vqUgiMhP8Ne2idH",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "I3Iu8vqyVgcVY"
+ },
+ {
+  "t": 1796929456.616108,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6O9AVKq2aUHt3rdY7",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "CkrLV4oK24XaD4Z"
+ },
+ {
+  "t": 1796929456.6161149,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6sRU1w6P4f9Vdrcyv",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "7QfcU8DfyMVLCx"
+ },
+ {
+  "t": 1796929456.6161191,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj67PLXzrXvr43sb6Rj",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "YHYKtANa"
+ },
+ {
+  "t": 1796929456.797324,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6pQLK1Zr8bApaFJxn",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "8KU1tkz2QXNOV4C"
+ },
+ {
+  "t": 1796929456.7973351,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6Utrx1tVEbTr2FPwZ",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "8vvYjrmTp"
+ },
+ {
+  "t": 1796929456.797339,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6Nyk3Xt0iBzbHKjk3",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "r9raBkZBO"
+ },
+ {
+  "t": 1796929456.797343,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6n5WxMriNCyzYI62X",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "Y81oEdi1RkSYz"
+ },
+ {
+  "t": 1796929456.797347,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6SPkXKkdpzaE3aBp5",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "LvLKBiy0z"
+ },
+ {
+  "t": 1796929456.79735,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6mrtQMxX7f8N8JZvb",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "5T2HKBigtQ4ej"
+ },
+ {
+  "t": 1796929456.797354,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6pU0JdBG0h8wHPu2m",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "5MHR9F1Mj3Tn"
+ },
+ {
+  "t": 1796929456.797359,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6hfsNboNXooicogSk",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "F7B2ppWXLQ"
+ },
+ {
+  "t": 1796929456.797363,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj682ZdRXAmPRj6YTDd",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "j0HVBYLHbwT"
+ },
+ {
+  "t": 1796929456.797366,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6WmFWuCawpDGq3TKu",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "IqVgV4Q"
+ },
+ {
+  "t": 1796929456.797369,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_Etdj6ZM2WK7L9DYWntWsr",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "obfuscation": "SdrFIJn3BQMYHh4"
+ },
+ {
+  "t": 1796929456.845688,
+  "type": "conversation.item.input_audio_transcription.completed",
+  "event_id": "event_Etdj6WoTDKKIKhiOZd6LR",
+  "item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "content_index": 0,
+  "transcript": "Yes, I confirm, please update my budget to INR forty five thousand.",
+  "languages": [
+   {
+    "code": "en"
+   }
+  ],
+  "usage": {
+   "type": "duration",
+   "seconds": 6
+  }
+ },
+ {
+  "t": 1796929457.5275362,
+  "type": "response.created",
+  "event_id": "event_Etdj7zpj5bgDPtKy2gGsJ",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_Etdj7jQheTVxta3AAIYd6",
+   "status": "in_progress",
+   "status_details": null,
+   "output": [],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": null,
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929457.730762,
+  "type": "response.output_item.added",
+  "event_id": "event_Etdj7vCTtNSaaq53kDSV2",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "output_index": 0,
+  "item": {
+   "id": "item_Etdj71A3KIHH8guFRBTdE",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "commentary"
+  }
+ },
+ {
+  "t": 1796929457.737386,
+  "type": "conversation.item.added",
+  "event_id": "event_Etdj7EYovfaYPap26vH75",
+  "previous_item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "item": {
+   "id": "item_Etdj71A3KIHH8guFRBTdE",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "commentary"
+  }
+ },
+ {
+  "t": 1796929457.74501,
+  "type": "response.content_part.added",
+  "event_id": "event_Etdj7A9lwqOWIgD308lTC",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": ""
+  }
+ },
+ {
+  "t": 1796929457.748636,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7oltFoAU3VcDUNbJB",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "TnDUGzzq5"
+ },
+ {
+  "t": 1796929457.7550569,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj75EbKS9KidneSVqLl",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "OE8pRYDoN5GqXcJ"
+ },
+ {
+  "t": 1796929457.993088,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj7wxgDhwH8rQS9Wf54",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929457.993098,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7GDQvXVj1UZVGCezB",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "SxOlDMvmRPbXok"
+ },
+ {
+  "t": 1796929457.993103,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj71IbFi6XiiyPOIE8Q",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "Jgy2vi84uFfmd"
+ },
+ {
+  "t": 1796929457.993105,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj79Omjfarambxksn6j",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "CetHsH8rD"
+ },
+ {
+  "t": 1796929458.021438,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj7Uc4T32q4INVrPCuD",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.021448,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7p59JTcetlz5kXPyk",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "zkWksAqKqYJ"
+ },
+ {
+  "t": 1796929458.034682,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj7zkTkF4M8Syj9t2v2",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.038789,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7ysUcEsa7IGxOZQPt",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "fodOm6wP5"
+ },
+ {
+  "t": 1796929458.038794,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7dWqXulLIKBuhwbdq",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "rLSs8151GZTS"
+ },
+ {
+  "t": 1796929458.070914,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj7UYPTeJpvOyV20yAU",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.070931,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7FZhpxom4ylEBK5b3",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "OxTOHZEHwIbiWsu"
+ },
+ {
+  "t": 1796929458.070935,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7eHY0HKmLzA66x97B",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "DF3kKkLG65v2D"
+ },
+ {
+  "t": 1796929458.076957,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7h5KqFqd30n2U50UK",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "s7roMwpz9"
+ },
+ {
+  "t": 1796929458.082915,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj7yaFDrmpNLngtxL87",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "0VVgZNjEpHhJev1"
+ },
+ {
+  "t": 1796929458.118926,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj8ggFtzbMIy3QUtxqZ",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.152284,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj8nIKBZGhaFubJd6Fa",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.194976,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj8u8Jzwwm6LSkq3z4u",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.222541,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj8PmLrzam8FsZFCLEc",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.231359,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj8CzEJdSYwGxreeQdD",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.299388,
+  "type": "response.output_item.added",
+  "event_id": "event_Etdj85BUyNpF1RSHfMDQO",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "output_index": 1,
+  "item": {
+   "id": "item_Etdj8BfSAGajHf3y1l9ho",
+   "type": "function_call",
+   "status": "in_progress",
+   "name": "update_lead",
+   "call_id": "call_pRYP40fPyaG1kAKi",
+   "arguments": ""
+  }
+ },
+ {
+  "t": 1796929458.299432,
+  "type": "conversation.item.added",
+  "event_id": "event_Etdj8zJva6TzoRTTAAADf",
+  "previous_item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "item": {
+   "id": "item_Etdj8BfSAGajHf3y1l9ho",
+   "type": "function_call",
+   "status": "in_progress",
+   "name": "update_lead",
+   "call_id": "call_pRYP40fPyaG1kAKi",
+   "arguments": ""
+  }
+ },
+ {
+  "t": 1796929458.2994509,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8bYV3YbmHYhsLes0o",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "OLgNhzVySs5Vev"
+ },
+ {
+  "t": 1796929458.3342988,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8gM3BNg5W1qfNkj4p",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "VXemve1AzT9jO"
+ },
+ {
+  "t": 1796929458.3343139,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8hkr8iM5d5Qwmjgvs",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "suNxKndahRg2"
+ },
+ {
+  "t": 1796929458.33432,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj87wFpndVeu9Hw7Auz",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "CwEgX58ZBO"
+ },
+ {
+  "t": 1796929458.334325,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8DFzKj2pXOGSlNLOB",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "63HHQ1Ws8e9r0"
+ },
+ {
+  "t": 1796929458.3343291,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8agxjlWNyhw5m2F0J",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "AswzMPFZlfT6A1q"
+ },
+ {
+  "t": 1796929458.356228,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8EhctoibdpAaY91CZ",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "Xr5Rh3hL0DaqpB"
+ },
+ {
+  "t": 1796929458.3562372,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8hqSf68aYJaP4eMcO",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "X732FnRm6gvzu"
+ },
+ {
+  "t": 1796929458.3562398,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8tHvYDkvP5wIQ0DeD",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "GbaGADbKRdVyzX"
+ },
+ {
+  "t": 1796929458.3563688,
+  "type": "response.function_call_arguments.delta",
+  "event_id": "event_Etdj8Z0FpUNQwjDZh5b33",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "obfuscation": "uL52LlJOo8ldL9"
+ },
+ {
+  "t": 1796929458.396621,
+  "type": "response.output_audio.done",
+  "event_id": "event_Etdj8fUlkSKoaksqcStCf",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929458.4207811,
+  "type": "response.output_audio_transcript.done",
+  "event_id": "event_Etdj8PIevj4n3NCbrLdeT",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "transcript": "Alright, I\u2019ll update your record now\u2014one moment."
+ },
+ {
+  "t": 1796929458.4207869,
+  "type": "response.content_part.done",
+  "event_id": "event_Etdj88yyegaNtwc8mYPkK",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": "Alright, I\u2019ll update your record now\u2014one moment."
+  }
+ },
+ {
+  "t": 1796929458.42079,
+  "type": "conversation.item.done",
+  "event_id": "event_Etdj8BDORlhoIg4uz8bX5",
+  "previous_item_id": "item_Etdiwoq2W8GFjcV0R4n2O",
+  "item": {
+   "id": "item_Etdj71A3KIHH8guFRBTdE",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "Alright, I\u2019ll update your record now\u2014one moment."
+    }
+   ],
+   "phase": "commentary"
+  }
+ },
+ {
+  "t": 1796929458.420794,
+  "type": "response.output_item.done",
+  "event_id": "event_Etdj8jxvyEDOmECaKDtSq",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "output_index": 0,
+  "item": {
+   "id": "item_Etdj71A3KIHH8guFRBTdE",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "Alright, I\u2019ll update your record now\u2014one moment."
+    }
+   ],
+   "phase": "commentary"
+  }
+ },
+ {
+  "t": 1796929458.4207969,
+  "type": "response.function_call_arguments.done",
+  "event_id": "event_Etdj8qmVQhj9AcXRoDDIB",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "output_index": 1,
+  "call_id": "call_pRYP40fPyaG1kAKi",
+  "name": "update_lead",
+  "arguments": "{\"set\":{\"budget_inr\":45000}}"
+ },
+ {
+  "t": 1796929458.4208,
+  "type": "conversation.item.done",
+  "event_id": "event_Etdj8z2zDqOa4HQCH3UxY",
+  "previous_item_id": "item_Etdj71A3KIHH8guFRBTdE",
+  "item": {
+   "id": "item_Etdj8BfSAGajHf3y1l9ho",
+   "type": "function_call",
+   "status": "completed",
+   "name": "update_lead",
+   "call_id": "call_pRYP40fPyaG1kAKi",
+   "arguments": "{\"set\":{\"budget_inr\":45000}}"
+  }
+ },
+ {
+  "t": 1796929458.420802,
+  "type": "response.output_item.done",
+  "event_id": "event_Etdj84OMKHUDwyFbiXwFs",
+  "response_id": "resp_Etdj7jQheTVxta3AAIYd6",
+  "output_index": 1,
+  "item": {
+   "id": "item_Etdj8BfSAGajHf3y1l9ho",
+   "type": "function_call",
+   "status": "completed",
+   "name": "update_lead",
+   "call_id": "call_pRYP40fPyaG1kAKi",
+   "arguments": "{\"set\":{\"budget_inr\":45000}}"
+  }
+ },
+ {
+  "t": 1796929458.420811,
+  "type": "response.done",
+  "event_id": "event_Etdj8UCw5dDauNddNUZmC",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_Etdj7jQheTVxta3AAIYd6",
+   "status": "completed",
+   "status_details": null,
+   "output": [
+    {
+     "id": "item_Etdj71A3KIHH8guFRBTdE",
+     "type": "message",
+     "status": "completed",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "output_audio",
+       "transcript": "Alright, I\u2019ll update your record now\u2014one moment."
+      }
+     ],
+     "phase": "commentary"
+    },
+    {
+     "id": "item_Etdj8BfSAGajHf3y1l9ho",
+     "type": "function_call",
+     "status": "completed",
+     "name": "update_lead",
+     "call_id": "call_pRYP40fPyaG1kAKi",
+     "arguments": "{\"set\":{\"budget_inr\":45000}}"
+    }
+   ],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": {
+    "total_tokens": 2599,
+    "input_tokens": 2479,
+    "output_tokens": 120,
+    "input_token_details": {
+     "text_tokens": 2274,
+     "audio_tokens": 205,
+     "image_tokens": 0,
+     "cached_tokens": 2368,
+     "cached_tokens_details": {
+      "text_tokens": 2240,
+      "audio_tokens": 128,
+      "image_tokens": 0
+     }
+    },
+    "output_token_details": {
+     "text_tokens": 53,
+     "audio_tokens": 67
+    }
+   },
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929458.618773,
+  "type": "rate_limits.updated",
+  "event_id": "event_Etdj8nBVG4HlG9APhVth7",
+  "rate_limits": [
+   {
+    "name": "tokens",
+    "limit": 200000,
+    "remaining": 197693,
+    "reset_seconds": 0.692
+   }
+  ]
+ },
+ {
+  "t": 1796929458.891048,
+  "type": "conversation.item.added",
+  "event_id": "event_Etdj82jQSgSpHgDcdKSPr",
+  "previous_item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "item": {
+   "id": "item_Etdj8yLObqM9fx6jin9TQ",
+   "type": "function_call_output",
+   "call_id": "call_pRYP40fPyaG1kAKi",
+   "output": "{\"success\": true, \"contact_id\": \"C03\"}"
+  }
+ },
+ {
+  "t": 1796929458.891056,
+  "type": "conversation.item.done",
+  "event_id": "event_Etdj8iwygv0UZ3KxMXmUc",
+  "previous_item_id": "item_Etdj8BfSAGajHf3y1l9ho",
+  "item": {
+   "id": "item_Etdj8yLObqM9fx6jin9TQ",
+   "type": "function_call_output",
+   "call_id": "call_pRYP40fPyaG1kAKi",
+   "output": "{\"success\": true, \"contact_id\": \"C03\"}"
+  }
+ },
+ {
+  "t": 1796929459.021707,
+  "type": "response.created",
+  "event_id": "event_Etdj8EqnPuiDh11gpFgW6",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_Etdj8FxIkbvuqD0JpLslU",
+   "status": "in_progress",
+   "status_details": null,
+   "output": [],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": null,
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929459.216877,
+  "type": "response.output_item.added",
+  "event_id": "event_Etdj99VxdJXZv61efEmWM",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "output_index": 0,
+  "item": {
+   "id": "item_Etdj8ammYuOYs7iz1PjfX",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929459.221235,
+  "type": "conversation.item.added",
+  "event_id": "event_Etdj9qtEtErCPLKuHUaTu",
+  "previous_item_id": "item_Etdj8yLObqM9fx6jin9TQ",
+  "item": {
+   "id": "item_Etdj8ammYuOYs7iz1PjfX",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929459.276674,
+  "type": "response.content_part.added",
+  "event_id": "event_Etdj90E6PxPzFZn5ZoA6q",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": ""
+  }
+ },
+ {
+  "t": 1796929459.2767239,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj952cKZgEeOqVIrv67",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "mBCkGfpJVUf"
+ },
+ {
+  "t": 1796929459.2812831,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9svbIc5Pclfg8igD8",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "MNbiAqoxYU3Joz1"
+ },
+ {
+  "t": 1796929459.347556,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9a9OXcVTwRXrRxJfn",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.363248,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9jT9NxCTa4LmFp7zs",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "WPqBHyY1dc9Y"
+ },
+ {
+  "t": 1796929459.363275,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj987H7LjocpviQOhRG",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "pGUONFYNa"
+ },
+ {
+  "t": 1796929459.369038,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9SMmswBIwSRFgJcK8",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "tgUFEEH2lrJJB"
+ },
+ {
+  "t": 1796929459.3754041,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9jjgnP039K7uhLsBs",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "tXXbbvFu5bmZ"
+ },
+ {
+  "t": 1796929459.427155,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9Uphijz5zt8ip48Uh",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.477188,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9gPtbrStAOzv7RWsh",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.4772239,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9wRHNGJLhdVCjl2XQ",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "A6Nn5YSM"
+ },
+ {
+  "t": 1796929459.477238,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9ObErtmQtpYSmbILa",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "uO0IVkVnq89Gg"
+ },
+ {
+  "t": 1796929459.477248,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9dYIbeAh2hOmXsWF6",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "B5KlTT0hgLfn"
+ },
+ {
+  "t": 1796929459.539147,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9oouEPqFESVEUU9jp",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.566117,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9t4qsZS41n54m02JK",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "IHoCWxPF15W8Jm9"
+ },
+ {
+  "t": 1796929459.577431,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9HxLAVs40knq6Yesq",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "uldNYXxiYxRab2"
+ },
+ {
+  "t": 1796929459.577458,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9RXHZMXOCnsIWvwRj",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "pjnaRZnZI7oo7Cy"
+ },
+ {
+  "t": 1796929459.583284,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9edLJatNwF53R07Br",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "vfWTKHAsXQcTU"
+ },
+ {
+  "t": 1796929459.5832992,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9yrcFoR8IKYYLs6oO",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "dqq2ox95BwVQvBe"
+ },
+ {
+  "t": 1796929459.622678,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9p6i0HzWm0klV5hCq",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.6615329,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9eGgatWQh5t3GyTlH",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.705405,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9kwKO9yPOYG5CW1qG",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.7514,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9GtwLHNzrzFTwX1q6",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.776714,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9DvaQZevSZChqIDWm",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "8lTMvgxqh7I"
+ },
+ {
+  "t": 1796929459.787456,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9eO6stSkqNZRsI926",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "OgVHITl3HcomW"
+ },
+ {
+  "t": 1796929459.787502,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9Fpu86KHXWefxbpIX",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "UyS3Baul5ml"
+ },
+ {
+  "t": 1796929459.796751,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9avG26XZN6XmT0T56",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "x7fiYfqAH4Zy"
+ },
+ {
+  "t": 1796929459.798624,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9zfoNv2U6UJluSqwx",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "zPdPkAJAu"
+ },
+ {
+  "t": 1796929459.812907,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj90VzcGVpPBryotNOa",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "o2XRW3nx0"
+ },
+ {
+  "t": 1796929459.8129458,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9nFpZL9hZCGXFB5DL",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "BQy1m47tcqpIW"
+ },
+ {
+  "t": 1796929459.81704,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9auUXAFdF0Gqau9RD",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "C5tQEtnnyN5"
+ },
+ {
+  "t": 1796929459.828793,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9VHk5BX4fvTk6WlR1",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "RyhhmGjJ"
+ },
+ {
+  "t": 1796929459.8288121,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_Etdj9llPOhrCDjvqc3nl6",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "udMOG4PcuVvdtF0"
+ },
+ {
+  "t": 1796929459.8649862,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9mCK6YcDnqLWtNiTC",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.94209,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9aTTmFabfP045Z3mD",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929459.9637399,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9KhAsjYR6LSXoDpZ2",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.027126,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9YYharvsf9We86f6s",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.055348,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9VANYF48GrgeqiQ1w",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.0957959,
+  "type": "response.output_audio.delta",
+  "event_id": "event_Etdj9G5SPZ5JEg8NvXjyi",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.117302,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjA5WJ3eWFmhuaEgjel",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "xbQ00gFPAoVuR"
+ },
+ {
+  "t": 1796929460.123262,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAGm8UNpGtTDaKjA2R",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "GvtsOXYaAj"
+ },
+ {
+  "t": 1796929460.123285,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjA2isy9kZHpTyjrkWE",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "KwslLziUvlV595"
+ },
+ {
+  "t": 1796929460.129125,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjACl4tS41c0kpL721I",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "K4St5pCnzz"
+ },
+ {
+  "t": 1796929460.1351418,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAGBsJ7Xx8Dzh4WekT",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "kSCtrTqpBLpDG"
+ },
+ {
+  "t": 1796929460.142059,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjApyPLBoIM4vOyA3Sl",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "0KacXnRiVl"
+ },
+ {
+  "t": 1796929460.142077,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjA9E9vzLEoTSkakqdX",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "lMSYorFvb3d14"
+ },
+ {
+  "t": 1796929460.147171,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAZDAXdYd8aWVRmMsx",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "30QH84n"
+ },
+ {
+  "t": 1796929460.14719,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjArOvmyXPCw4puHEKe",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "74RKUKy"
+ },
+ {
+  "t": 1796929460.209841,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjArk8JZeq6okeaqB9J",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.248739,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjA82gr30tA4Lgz25cG",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.297106,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAXwoKmMCJVpUWKYGO",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.3470988,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjABrr8dauEFy2eJRBi",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.388501,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAYi6Fzuvx2bPw8QKQ",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.433464,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAPW81kC9x9eKBO0Yp",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "DGUVbpoVLFaz"
+ },
+ {
+  "t": 1796929460.4433799,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjA4xo8rEipIlLA8qHE",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "UT8YMhWHfkHYAPH"
+ },
+ {
+  "t": 1796929460.7079082,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAW8AQWr1KydxUngOw",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "Lo6gFDA"
+ },
+ {
+  "t": 1796929460.707957,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjATsDv6MN9hJVh7udl",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "H9glfJolk9H"
+ },
+ {
+  "t": 1796929460.707978,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAWGBE9AwGiTxbzcvV",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "2XHIdKXrJXx2"
+ },
+ {
+  "t": 1796929460.708003,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjArFGIWknU0SIlEaUh",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "42vkXJErb5pQAQ"
+ },
+ {
+  "t": 1796929460.7139578,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAV2taPIhn0YPf48Fp",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "rTUHt6pOzY6"
+ },
+ {
+  "t": 1796929460.7140028,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAykBm7rhaqFtcMKNx",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "SXAaVfJS4hsec"
+ },
+ {
+  "t": 1796929460.714025,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjAvsFsGFP14sS1VNEw",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "UP9WxnkAj"
+ },
+ {
+  "t": 1796929460.7140448,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjASSmb0XnRtWp2g2hP",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "h6adBRvRc9J9MGx"
+ },
+ {
+  "t": 1796929460.714732,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAcP7ObQ1gto900lJd",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.714762,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAByX0r5qwBww7RzT0",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.714779,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjA32sRuAfoKU3GTgWk",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.714795,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAGvW9dUpLUuCfxapy",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.7148092,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAY0wXSh0GMy5PheMV",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.885566,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAryLUVvE9t09Qnl0I",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929460.961649,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAcYkKHOHWrzAajX6c",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929461.012654,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAcdxYXfsIlNAelgW9",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929461.0189629,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjAUsTw93crpwCIz9Nu",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929461.032317,
+  "type": "response.output_audio.done",
+  "event_id": "event_EtdjATipziCZmMOcWyA5X",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929461.037395,
+  "type": "response.output_audio_transcript.done",
+  "event_id": "event_EtdjAyZnQ1JIcqZH0YyHv",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "transcript": "Saved\u2014your budget is now updated to INR 45,000. This is just the budget change on your profile; it doesn\u2019t place an order or complete anything yet. Anything else you\u2019d like to adjust?"
+ },
+ {
+  "t": 1796929461.03742,
+  "type": "response.content_part.done",
+  "event_id": "event_EtdjAJMt9SCjJuLsHfGki",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": "Saved\u2014your budget is now updated to INR 45,000. This is just the budget change on your profile; it doesn\u2019t place an order or complete anything yet. Anything else you\u2019d like to adjust?"
+  }
+ },
+ {
+  "t": 1796929461.037434,
+  "type": "conversation.item.done",
+  "event_id": "event_EtdjA9fvZBASpf1rahqsc",
+  "previous_item_id": "item_Etdj8yLObqM9fx6jin9TQ",
+  "item": {
+   "id": "item_Etdj8ammYuOYs7iz1PjfX",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "Saved\u2014your budget is now updated to INR 45,000. This is just the budget change on your profile; it doesn\u2019t place an order or complete anything yet. Anything else you\u2019d like to adjust?"
+    }
+   ],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929461.0374458,
+  "type": "response.output_item.done",
+  "event_id": "event_EtdjAZScxPmSIn7Bjta3x",
+  "response_id": "resp_Etdj8FxIkbvuqD0JpLslU",
+  "output_index": 0,
+  "item": {
+   "id": "item_Etdj8ammYuOYs7iz1PjfX",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "Saved\u2014your budget is now updated to INR 45,000. This is just the budget change on your profile; it doesn\u2019t place an order or complete anything yet. Anything else you\u2019d like to adjust?"
+    }
+   ],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929461.043664,
+  "type": "response.done",
+  "event_id": "event_EtdjA9NbLsJRTYSeZzsnD",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_Etdj8FxIkbvuqD0JpLslU",
+   "status": "completed",
+   "status_details": null,
+   "output": [
+    {
+     "id": "item_Etdj8ammYuOYs7iz1PjfX",
+     "type": "message",
+     "status": "completed",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "output_audio",
+       "transcript": "Saved\u2014your budget is now updated to INR 45,000. This is just the budget change on your profile; it doesn\u2019t place an order or complete anything yet. Anything else you\u2019d like to adjust?"
+      }
+     ],
+     "phase": "final_answer"
+    }
+   ],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": {
+    "total_tokens": 2828,
+    "input_tokens": 2543,
+    "output_tokens": 285,
+    "input_token_details": {
+     "text_tokens": 2338,
+     "audio_tokens": 205,
+     "image_tokens": 0,
+     "cached_tokens": 2432,
+     "cached_tokens_details": {
+      "text_tokens": 2240,
+      "audio_tokens": 192,
+      "image_tokens": 0
+     }
+    },
+    "output_token_details": {
+     "text_tokens": 65,
+     "audio_tokens": 220
+    }
+   },
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929461.218729,
+  "type": "rate_limits.updated",
+  "event_id": "event_EtdjA5jEgXRrqoIcrVXJ5",
+  "rate_limits": [
+   {
+    "name": "tokens",
+    "limit": 200000,
+    "remaining": 197528,
+    "reset_seconds": 0.741
+   }
+  ]
+ },
+ {
+  "t": 1796929466.285611,
+  "type": "input_audio_buffer.speech_started",
+  "event_id": "event_EtdjGM8INuQXFErmi3Gvu",
+  "audio_start_ms": 33132,
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo"
+ },
+ {
+  "t": 1796929470.3914618,
+  "type": "input_audio_buffer.speech_stopped",
+  "event_id": "event_EtdjK7Jn7jSGVLOx7sClt",
+  "audio_end_ms": 36928,
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo"
+ },
+ {
+  "t": 1796929470.395444,
+  "type": "input_audio_buffer.committed",
+  "event_id": "event_EtdjKLlA8sXmWH0v6jMGo",
+  "previous_item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo"
+ },
+ {
+  "t": 1796929470.401655,
+  "type": "conversation.item.added",
+  "event_id": "event_EtdjKER3KflAGYXhNSchL",
+  "previous_item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "item": {
+   "id": "item_EtdjGRwuPbwtIUFBst8Jo",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929470.401695,
+  "type": "conversation.item.done",
+  "event_id": "event_EtdjKiS4i49hLM1cayraC",
+  "previous_item_id": "item_Etdj8ammYuOYs7iz1PjfX",
+  "item": {
+   "id": "item_EtdjGRwuPbwtIUFBst8Jo",
+   "type": "message",
+   "status": "completed",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_audio",
+     "transcript": null
+    }
+   ]
+  }
+ },
+ {
+  "t": 1796929470.675642,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKygSiuDTH2xo2pwmc",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "SwaYHfMJYxxRxn"
+ },
+ {
+  "t": 1796929470.675658,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKV2HckuLJZBP4uZzM",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "H8uAcEO4ABUoLYS"
+ },
+ {
+  "t": 1796929470.675665,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjK4miRpskn7vnzNHmc",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "0qevaA1xi"
+ },
+ {
+  "t": 1796929470.675672,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjK9V7YR2yRGl8Ekvrl",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "KRBnWPLWUahN"
+ },
+ {
+  "t": 1796929470.83165,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKzIQEnwoAjWjXMpWR",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "hRkU5QjnevMB"
+ },
+ {
+  "t": 1796929470.831681,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKfqknO2OaHn7xyPRv",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "NC4gTPQKACGt"
+ },
+ {
+  "t": 1796929470.831691,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjK5zmt2AiInIUbypNx",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "JynoshZ1O4ctsYH"
+ },
+ {
+  "t": 1796929470.831702,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKT7YX1UKYpYgSX14S",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "G9Y0pk6k0k"
+ },
+ {
+  "t": 1796929470.831711,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKJFCCNpjMR7kZjsIa",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "fK6a3merWFfX"
+ },
+ {
+  "t": 1796929470.8317199,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKBLiRImr2b0qSkqYo",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "J71eKymNatpJ"
+ },
+ {
+  "t": 1796929470.8317282,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKudkjhy8oKY7MCP8Y",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "eXAcq2yga5P"
+ },
+ {
+  "t": 1796929470.8317409,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKKKBq308yglAQ2Vug",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "fP3ph3xSSkr"
+ },
+ {
+  "t": 1796929470.83175,
+  "type": "conversation.item.input_audio_transcription.delta",
+  "event_id": "event_EtdjKz6b7Yp47MFyEDfNb",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "obfuscation": "V8HNcGXXohq88HG"
+ },
+ {
+  "t": 1796929470.9471512,
+  "type": "conversation.item.input_audio_transcription.completed",
+  "event_id": "event_EtdjKIJdApHgXTonGInPc",
+  "item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "content_index": 0,
+  "transcript": "No, that's all for now. Thank you for your help.",
+  "languages": [
+   {
+    "code": "en"
+   }
+  ],
+  "usage": {
+   "type": "duration",
+   "seconds": 4
+  }
+ },
+ {
+  "t": 1796929471.614655,
+  "type": "response.created",
+  "event_id": "event_EtdjL3hpKDLHuRoaHmPnQ",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+   "status": "in_progress",
+   "status_details": null,
+   "output": [],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": null,
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929471.983155,
+  "type": "response.output_item.added",
+  "event_id": "event_EtdjLZZDtGtKfvCI0vbcV",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "output_index": 0,
+  "item": {
+   "id": "item_EtdjLN3T3h9YuqdixgiFQ",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929471.989079,
+  "type": "conversation.item.added",
+  "event_id": "event_EtdjLkRHyyqELZIey5Ih6",
+  "previous_item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "item": {
+   "id": "item_EtdjLN3T3h9YuqdixgiFQ",
+   "type": "message",
+   "status": "in_progress",
+   "role": "assistant",
+   "content": [],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929471.995331,
+  "type": "response.content_part.added",
+  "event_id": "event_EtdjLJNW9DJzRQPlbVMty",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": ""
+  }
+ },
+ {
+  "t": 1796929471.995337,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjLg6IfsokGChp02wtJ",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "gO9gpXdjcye7S"
+ },
+ {
+  "t": 1796929472.001058,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjLksUYf4LCCNssc5iO",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "BoCGC84VmXkH"
+ },
+ {
+  "t": 1796929472.0071151,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjLvQfMvomWFPxCHsrs",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "NXO8jYtMGblOCfT"
+ },
+ {
+  "t": 1796929472.107202,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjLmQFWKBaHIMvytwd4",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "PyN9EboziVV"
+ },
+ {
+  "t": 1796929472.115633,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMHHvJKou845TVmcyE",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.119245,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMaZffp0C3nCTIp6s6",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "wQ1F73DYT"
+ },
+ {
+  "t": 1796929472.119253,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMf3QPpq3hKkFduWcc",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "6jyUThSrZmQWG"
+ },
+ {
+  "t": 1796929472.12539,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMDso6Eno9c6BClRfp",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "aGAn2sQY"
+ },
+ {
+  "t": 1796929472.19118,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjM6LxKCUozbX8N4BCX",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.227247,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMCGhBc7ExoBzXgGlW",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.2272909,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMugx7iO6HSIKNqCDh",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "ZIUuihlTNgVel"
+ },
+ {
+  "t": 1796929472.227305,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMQY6UVM61qCaAC9vk",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "lkTuLxK1PY6w"
+ },
+ {
+  "t": 1796929472.29205,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMhRupA8KZdc3UKmtm",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.3168561,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMx3zdgyz8rnP3UF8w",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "YeiOBJcmVx73Ltc"
+ },
+ {
+  "t": 1796929472.327373,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMPFD8CreBTeIHOSfU",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "G4OG7lfIta2z7w"
+ },
+ {
+  "t": 1796929472.333216,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMgjevnaQHEyoyBSPj",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "q02lt00WEu6zWUS"
+ },
+ {
+  "t": 1796929472.3409479,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMSDitQRZ1szRwjaKQ",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "0gCZyVxQZzfYm"
+ },
+ {
+  "t": 1796929472.3409832,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMfG6UQyEhEO0ijENw",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "Z33soyQvdi3h6mZ"
+ },
+ {
+  "t": 1796929472.3716822,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMiKnkUBCmsxxNqVVM",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.419997,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMMvDwXC9jeuEMl1Nx",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.461837,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMK2qDalTBtmGeEucv",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.512168,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMfBV0P3bnPfbAnEGh",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.532841,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjM3TFb3K0m80XMiusA",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "Gj2B9hhda"
+ },
+ {
+  "t": 1796929472.5436301,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMsKdv34ZXqqPnX280",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "8Qu1PgRPfbLh"
+ },
+ {
+  "t": 1796929472.5436642,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMagvziP1Ga3cpuxUg",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "qWkAzWPL"
+ },
+ {
+  "t": 1796929472.549183,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMT9f3j9Sn3JFvleDe",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "iHV0uoaxv1sOs5E"
+ },
+ {
+  "t": 1796929472.555779,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMAAHK0NyUW0ZVH9BS",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "Tjw2YLYGo9hXhq"
+ },
+ {
+  "t": 1796929472.561183,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMKvwOdtjnq0txi7Ny",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "ImR2GJbeIpDb"
+ },
+ {
+  "t": 1796929472.573062,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjM9lNJdwPoX2bFPHkX",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "de61B38CR40"
+ },
+ {
+  "t": 1796929472.5776489,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMwFSxM1kdFFAyzPfL",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "XwSJfXv"
+ },
+ {
+  "t": 1796929472.577677,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMuZT3Zl7HKIGhCrhf",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "GssLYqe46Ty"
+ },
+ {
+  "t": 1796929472.583253,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMadGRcqkHmRXTIm5w",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "3boR7oWrUND54Fl"
+ },
+ {
+  "t": 1796929472.61989,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMqVllexdoYWejhyzf",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.656564,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjME5ihEk7o2X7l7btq",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.711488,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMzIXZISckddU5ITUp",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.7621162,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMjLC2f6OnrH7QGNcd",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.801986,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMTgPz6YF4K54LRp4j",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.83779,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMzRlRvhfG2e17fYq8",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.858061,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMuDo1VS4fkSkWLDK2",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "ebRHWbdmLw9"
+ },
+ {
+  "t": 1796929472.858111,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMgNA5Z75NJKp1gCTo",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "PE2tCVbplJ"
+ },
+ {
+  "t": 1796929472.863456,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjMteO3gWPvjXNWUoSr",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "VQzxhZdZTNRu"
+ },
+ {
+  "t": 1796929472.863488,
+  "type": "response.output_audio_transcript.delta",
+  "event_id": "event_EtdjML0j4QTq4lXUs3VjK",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "obfuscation": "I7BKQmmHlFGQ3HI"
+ },
+ {
+  "t": 1796929472.917343,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMhXixUtkMdIdy3rRl",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929472.962789,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMYJbpPlXvz4MbbAl4",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929473.013642,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMVEDx5wpLXz7Clp0n",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929473.0356128,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMv6YOKn6dThXkSVOJ",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929473.0356622,
+  "type": "response.output_audio.delta",
+  "event_id": "event_EtdjMlKlvaMRlxdlCGk4X",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929473.055658,
+  "type": "response.output_audio.done",
+  "event_id": "event_EtdjMGF9mlSoDVZzglHiI",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0
+ },
+ {
+  "t": 1796929473.055716,
+  "type": "response.output_audio_transcript.done",
+  "event_id": "event_EtdjMruTkTOXzroWFvdwU",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "transcript": "All set, your budget is updated to INR 45,000. Thanks for calling\u2014if you need anything else, just reach out."
+ },
+ {
+  "t": 1796929473.055736,
+  "type": "response.content_part.done",
+  "event_id": "event_EtdjMhjMFdzfv1ff3uZuE",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "item_id": "item_EtdjLN3T3h9YuqdixgiFQ",
+  "output_index": 0,
+  "content_index": 0,
+  "part": {
+   "type": "audio",
+   "transcript": "All set, your budget is updated to INR 45,000. Thanks for calling\u2014if you need anything else, just reach out."
+  }
+ },
+ {
+  "t": 1796929473.059903,
+  "type": "conversation.item.done",
+  "event_id": "event_EtdjMiNcAUlWScACKqkJM",
+  "previous_item_id": "item_EtdjGRwuPbwtIUFBst8Jo",
+  "item": {
+   "id": "item_EtdjLN3T3h9YuqdixgiFQ",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "All set, your budget is updated to INR 45,000. Thanks for calling\u2014if you need anything else, just reach out."
+    }
+   ],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929473.059948,
+  "type": "response.output_item.done",
+  "event_id": "event_EtdjMAEFb0rIR62DT0RvU",
+  "response_id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+  "output_index": 0,
+  "item": {
+   "id": "item_EtdjLN3T3h9YuqdixgiFQ",
+   "type": "message",
+   "status": "completed",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_audio",
+     "transcript": "All set, your budget is updated to INR 45,000. Thanks for calling\u2014if you need anything else, just reach out."
+    }
+   ],
+   "phase": "final_answer"
+  }
+ },
+ {
+  "t": 1796929473.059992,
+  "type": "response.done",
+  "event_id": "event_EtdjMqoD7fjalqHrv6meK",
+  "response": {
+   "object": "realtime.response",
+   "id": "resp_EtdjLnMOGGjcvgHsKKdT5",
+   "status": "completed",
+   "status_details": null,
+   "output": [
+    {
+     "id": "item_EtdjLN3T3h9YuqdixgiFQ",
+     "type": "message",
+     "status": "completed",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "output_audio",
+       "transcript": "All set, your budget is updated to INR 45,000. Thanks for calling\u2014if you need anything else, just reach out."
+      }
+     ],
+     "phase": "final_answer"
+    }
+   ],
+   "conversation_id": "conv_EtdiCxUvk53K856KeooCa",
+   "output_modalities": [
+    "audio"
+   ],
+   "max_output_tokens": 1200,
+   "audio": {
+    "output": {
+     "format": {
+      "type": "audio/pcmu"
+     },
+     "voice": "marin"
+    }
+   },
+   "usage": {
+    "total_tokens": 2844,
+    "input_tokens": 2637,
+    "output_tokens": 207,
+    "input_token_details": {
+     "text_tokens": 2395,
+     "audio_tokens": 242,
+     "image_tokens": 0,
+     "cached_tokens": 2432,
+     "cached_tokens_details": {
+      "text_tokens": 2240,
+      "audio_tokens": 192,
+      "image_tokens": 0
+     }
+    },
+    "output_token_details": {
+     "text_tokens": 62,
+     "audio_tokens": 145,
+     "reasoning_tokens": 16
+    }
+   },
+   "metadata": null
+  }
+ },
+ {
+  "t": 1796929473.2496982,
+  "type": "rate_limits.updated",
+  "event_id": "event_EtdjMHcRYYNJJr1wACfqB",
+  "rate_limits": [
+   {
+    "name": "tokens",
+    "limit": 200000,
+    "remaining": 197606,
+    "reset_seconds": 0.718
+   }
+  ]
+ },
+ {
+  "t": 1796929474.641957,
+  "type": "_closed",
+  "error": {
+   "message_type": null,
+   "close_code": null,
+   "ws_exception": "None"
+  }
+ }
+]
