@@ -1,11 +1,11 @@
 # Reproducibility record
 
-The course requires that a team member other than the repository's main author clones the repository fresh, runs the pipeline and records the outcome here. This file has two parts:
+The course requires that a team member other than the repository's main author clones the repository fresh, runs the pipeline and records the outcome here. The original verification and independent teammate checklist are preserved below. A dated section records automated integration verification.
 
 1. an **earlier independent verification** by Abhishek Jha (6 December 2026), which is complete but predates the final changes;
 2. a **re-run on the final branch**, which is a template still to be filled in by a teammate other than Srijan (Srijan prepared the v3/v3.1, resumable and M6 documentation changes on this branch).
 
-Nothing in part 2 has been filled in yet. Do not copy the expected results into the "observed" column; paste what your run printed.
+The independent teammate checklist in part 2 remains open. Do not copy the expected results into the "observed" column; paste what your run printed.
 
 ## 1. Earlier independent verification (complete; predates v3, v3.1 and the resumable feature)
 
@@ -41,11 +41,11 @@ Run these exactly, in a new empty folder, without copying anything from an exist
 ```bash
 git clone https://github.com/abhijha8287/Group-6-DS-and-AI-Lab-Project.git g6-verify
 cd g6-verify
-git checkout <final branch or main after the merge>
-python3 --version                       # 3.9 or newer
+git switch main                        # the integrated main branch
+python3 --version                      # 3.10 or newer, with IANA time-zone data
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt   # installs nothing (standard library only)
-bash scripts/reproduce.sh               # about 10-30 seconds
+bash scripts/reproduce.sh
 cat build/reproduce/*/summary.txt
 git status --short                      # must print nothing except the ignored build/ folder (i.e. nothing)
 ```
@@ -91,3 +91,9 @@ Results that `scripts/reproduce.sh` does **not** reproduce, because they need pa
 - Recordings (`recordings*/`, `voice-recordings*.zip`), local case stores (`data/*`) and reproduce outputs (`build/`) are git-ignored.
 - No machine-specific paths: scripts resolve paths from their own location, and `scripts/reproduce.sh` takes the interpreter from `$PYTHON`.
 - Pinned versions: the text pipeline uses the standard library only; `requirements-voice.txt` pins every package; the model snapshots are pinned in code where the API allows it.
+
+## 4. Automated integration verification — 13 December 2026
+
+Codex verified the integration for Sarwar Karim Akhand on Ubuntu 22.04 under WSL with Python 3.10.12. All 19 steps of `bash scripts/reproduce.sh` passed in a native Linux Git checkout, including byte-identical regeneration of the tracked M5 evidence. The retrieval follow-up was verified separately offline. Section 2 remains open for independent teammate verification.
+
+The [retrieval study](milestones/M6_deployment/retrieval_reliability/report.md) reproduces separately. Two runs matched each other and all four committed files byte for byte. The manifest's five input, ten implementation and three output hashes matched. The study report gives the reproduction commands. The 9 focused tests passed. Full discovery ran 440 tests, with 432 passed and 8 skipped. The earlier counts in Sections 1 and 2 describe their own commits and environments.

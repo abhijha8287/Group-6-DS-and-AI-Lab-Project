@@ -275,3 +275,9 @@ AI assistants helped with code, tests, synthetic data and documentation, as disc
 | Cost ledger | `experiments/cost_ledger.json` |
 | Experiment log | [`experiments/EXPERIMENT_LOG.md`](../experiments/EXPERIMENT_LOG.md); see the errata in [technical_doc §5.4](../docs/technical_doc.md#54-cost-errata-verified-against-the-ledger) |
 | Recordings of the simulated calls | *pending upload* <!-- TODO recordings link --> |
+
+## Post-deadline follow-up — 13 December 2026
+
+Sarwar Karim Akhand completed the AI-assisted [offline retrieval reliability study](../milestones/M6_deployment/retrieval_reliability/report.md) after the 10 December M6 deadline. The fact-only index ranked the labelled evidence first on four of four eligible queries in each pack. The large standalone index ranked it first on two of four using the same factual labels. These are retrieval results for fixed queries. [Contribution record](../WORKLOG.md#contribution-summary-across-milestones).
+
+The v3.1 figures recorded in Section 5 resolve the pilot status in the original draft. The 10 December decision selected `gpt-realtime-2.1` (8/9 full passes) with mini as fallback (6/9). All four final-report acknowledgement entries above carry signatures and dates. The final PDF and independent teammate reproduction record remain pending. [Reproducibility record](../REPRODUCIBILITY.md).

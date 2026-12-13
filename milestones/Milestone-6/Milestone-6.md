@@ -180,3 +180,9 @@ The contribution table for every member across all milestones is in [WORKLOG.md]
 | Omkar Shankar Pawar | 23f1001898 | Omkar | 12 December 2026 |
 
 Names and roll numbers match the M4 and M5 acknowledgement records. Each member signs for Milestone 6 themselves; no earlier signature is reused. AI assistants helped with code, analysis and documentation.
+
+## Post-deadline follow-up — 13 December 2026
+
+Sarwar Karim Akhand completed the AI-assisted [offline retrieval reliability study](../../milestones/M6_deployment/retrieval_reliability/report.md) after the original M6 deadline. The fact-only index placed the labelled fact first on four of four eligible queries per pack. The large standalone index did so on two of four with the same factual labels. The study measured retrieval in isolation. [Contribution record](../../WORKLOG.md#contribution-summary-across-milestones).
+
+Section 6 records the completed v3.1 pilot and resolves the pending model choice in Section 1 and its milestone summary. The full model was selected with 8/9 full passes, and mini remains the fallback with 6/9. Sarwar's acknowledgement in this M6 document remains for him to sign personally.

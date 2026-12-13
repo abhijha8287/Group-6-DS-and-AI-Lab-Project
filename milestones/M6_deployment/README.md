@@ -17,7 +17,7 @@ The main guide is the repository [README](../../README.md). This page maps the c
 | Item | Where | Status |
 |---|---|---|
 | Deployment or local deployment with setup steps; reason for no hosting | README top ("Deployment and demo") and §7; [docs/overview §4](../../docs/overview.md#4-deployment) | ✅ local only (paid key, sandbox CRM, no telephony) |
-| Main app: Relay voice workspace (Next.js + LiveKit + Python worker) | README top; [user guide §2](../../docs/user_guide.md#2-the-main-app-relay-voice-workspace); [deployment/web/README.md](../../deployment/web/README.md) | 🟡 Documented. `scripts/start_relay_local.sh` and the business presets are on branch `srijan-m5` (commit `9f44a9a`) and still need merging |
+| Main app: Relay voice workspace (Next.js + LiveKit + Python worker) | README top; [user guide §2](../../docs/user_guide.md#2-the-main-app-relay-voice-workspace); [deployment/web/README.md](../../deployment/web/README.md) | ✅ The start script and business presets are present on main. Relay's knowledge lookup is read-only. |
 | Inputs and outputs with examples | [docs/api_doc.md](../../docs/api_doc.md) (real offline responses; Relay `/api/session` from code), README §6 | ✅ |
 | Deployment link and quick start at the top of the README | README top | ✅ quick start. 🟡 Recordings link and demo video pending |
 | Limitations (API key, cost, hardware) | README top and §11; [docs/overview §5](../../docs/overview.md#5-known-limitations-future-work-retraining-and-contacts) | ✅ |
@@ -28,7 +28,7 @@ The main guide is the repository [README](../../README.md). This page maps the c
 | Item | Where | Status |
 |---|---|---|
 | Overview, key features, architecture diagram | README §1–2; [docs/overview.md](../../docs/overview.md) | ✅ |
-| Results summary and whether targets were met | README §9 | ✅ v3 pilot included. 🟡 v3.1 numbers pending |
+| Results summary and whether targets were met | README §9 | ✅ v3 and v3.1 pilots recorded. v3.1 selected the full model (8/9 full pass) with mini as fallback (6/9). |
 | Setup (Python, hardware, venv, requirements; pinned) | README §3–4; `requirements.txt` (standard library only); `requirements-voice.txt` (pinned, now includes `aiohttp`) | ✅ |
 | Env vars, `.env.example`, API keys | README §4, [`.env.example`](../../.env.example), `deployment/web/.env.example` | ✅ |
 | Dataset source, format, preprocessing, sample data | README §5; [technical_doc §2](../../docs/technical_doc.md#2-data-pipeline) | ✅ |
@@ -59,18 +59,18 @@ The main guide is the repository [README](../../README.md). This page maps the c
 
 | Item | Where | Status |
 |---|---|---|
-| Consolidated report (recap of setup, data, model, training, evaluation, inference) | [final/m6_consolidated_report.md](../../final/m6_consolidated_report.md) | ✅ draft (v3.1 placeholders) |
-| Contribution log with a table across all milestones | [WORKLOG.md](../../WORKLOG.md#contribution-summary-across-milestones) | 🟡 Srijan's M6 entry is a draft (hours to fill); Sarwar's M6 entry and some M2 details "to confirm" |
-| Final report (structure, citations, consistent numbers) | [final/report.md](../../final/report.md) | 🟡 Markdown restructured to the required outline; v3.1 numbers, signatures and the **PDF** are pending |
+| Consolidated report (recap of setup, data, model, training, evaluation, inference) | [final/m6_consolidated_report.md](../../final/m6_consolidated_report.md) | ✅ Draft includes the v3.1 results |
+| Contribution log with a table across all milestones | [WORKLOG.md](../../WORKLOG.md#contribution-summary-across-milestones) | 🟡 Srijan's M6 entry remains a draft (hours to fill). Sarwar's original M6 work and dated follow-up are recorded. Some M2 details remain to confirm. |
+| Final report (structure, citations, consistent numbers) | [final/report.md](../../final/report.md) | 🟡 Markdown includes the v3.1 results and all four final-report acknowledgements. The **PDF** is pending. |
 
 ## Still pending (summary)
 
-1. v3.1 pilot results and the choice between mini and the full model. Placeholders are marked `TODO v3.1 pilot results` in the README, docs, consolidated report and final report.
+1. A larger repeated v3.1 run to confirm the 9-call pilot per model.
 2. The teammate (not Srijan) re-run of `scripts/reproduce.sh` on the final branch, recorded in REPRODUCIBILITY.md §2.
 3. Upload of the recordings archive and its link (`RECORDINGS_LINK_PENDING`).
 4. Demo video and screenshots (README, user guide).
-5. ~~Merging `srijan-m5`~~ done: Relay start script and presets are on `srijan-m6`.
-6. The final report PDF, plus member confirmations and signatures.
+5. Sarwar's acknowledgement in the original M6 submission document.
+6. The final report PDF and any outstanding personal contribution confirmations.
 7. Reviewer A's adjudication; a live-model run of the resumable feature.
 
 ## What was added for M6
@@ -91,9 +91,13 @@ The main guide is the repository [README](../../README.md). This page maps the c
 |---|---|
 | `scripts/reproduce.sh`, 10 Dec, macOS arm64, Python 3.15.2 | 19/19 PASS; 409 tests, OK (20 skipped without the voice packages) |
 | Same with `.venv-voice` (Python 3.12.11) | 19/19 PASS; 409 tests, OK (0 skipped) |
-| Abhishek's clean clone, 6 Dec (branch `abhishek-m6`) | 285 tests OK; demo, API and oracle matched ([log](evidence/clean_setup.log)) |
+| Abhishek's clean clone, 6 Dec (branch `abhishek-m6`) | 285 discovered, 278 passed and 7 skipped on macOS arm64 with Python 3.15.2. Demo, API and oracle matched ([log](evidence/clean_setup.log)) |
 | Docker image (`python:3.12-slim`), 6 Dec | Tests pass; demo passes; API reachable on `127.0.0.1:8080`. Not rebuilt after the M6 identity and resumable changes |
 | Real LLM through the API | Not re-run for M6. The realtime v3 pilot (paid, 10 Dec) is recorded under `experiments/runs/m5_realtime_*_v3*` |
+
+## Post-deadline retrieval follow-up — 13 December 2026
+
+Sarwar Karim Akhand completed the AI-assisted [offline retrieval reliability study](retrieval_reliability/report.md) after the original M6 deadline. It replays BM25 on four fact-labelled questions per pack, compares 25 parameter settings, and reports separate negation diagnostics. It records machine-readable rankings and two byte-identical runs. [Reproduction and verification history](../../REPRODUCIBILITY.md).
 
 ## Hosting decision
 

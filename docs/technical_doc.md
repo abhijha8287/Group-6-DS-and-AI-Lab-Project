@@ -6,7 +6,7 @@ Covers setup, the data pipeline, the model, "training", evaluation, inference, d
 
 | Use | Requirement |
 |---|---|
-| Text pipeline, offline demo, JSON API, staff tools, tests, notebook, `scripts/reproduce.sh` | Python **3.9+**, standard library only (nothing to install). Tested on Python 3.15.2 (macOS arm64) and 3.12 (Docker, `.venv-voice`) |
+| Text pipeline, offline demo, JSON API, staff tools, tests, notebook, `scripts/reproduce.sh` | Python **3.10+** for the current offline suite, with standard library and IANA time-zone data. Verified with Python 3.10.12 (Ubuntu under WSL). Earlier checks used 3.15.2 (macOS arm64) and 3.12 (Docker, `.venv-voice`) |
 | Realtime voice agent (final system) and cascade voice | Python **3.12** (the voice code uses `audioop`, which was removed in 3.13), [`requirements-voice.txt`](../requirements-voice.txt) (pinned), an OpenAI key and an approved cost cap |
 | Cascade voice in the browser (compared alternative) | Additionally a local LiveKit server 1.13.x, Node 24 for the UI, `ffmpeg` for the speech comparison |
 | Hardware | Any laptop. No GPU: every model is hosted (OpenAI) or optional local (Ollama `qwen3:8b`, about 6 GB disk, 16 GB RAM) |
@@ -67,7 +67,7 @@ No model is trained. The "model" is a hosted LLM plus a versioned prompt, tool s
 | m3 | agent-managed | Archived M3 prompt |
 | v2 | agent-managed (`verify_identity`, `contact_id` on writes) | M4 corrected agent: provenance guard, output check |
 | v3 | harness-managed: no `verify_identity`, no `contact_id` | Harness confirms the caller before the call (commit `c586010`) |
-| v3.1 (`v3_1`) | harness-managed | v3 plus a prompt fix (commit `d2bfe11`): frozen rules that still said "verify" are rewritten at render time, with a check that the prompt never contains "verify"/"verification"; one escalation procedure; state the policy fact; spell the email back; one write per "yes"; honest failure reporting. Judge prompt j2 |
+| v3.1 (`v3_1`) | harness-managed | v3 plus a prompt fix (commit `d2bfe11`): frozen rules that still said "verify" are rewritten at render time, with a check that the prompt never contains "verify"/"verification"; one escalation procedure; state the policy fact; spell the email back; one write per "yes"; honest failure reporting. The initial evaluation used judge j2, and the reported v3.1 pilot results use j3. |
 | v3_resumable | harness-managed | v3 plus the case tools of the novelty feature |
 
 m3, v2 and v3 are byte-identical to their archived versions (hashes pinned in `tests/test_prompt_v3_1.py`), so earlier results can be reproduced.
@@ -170,13 +170,15 @@ Reading: the two tasks that v2 lost to identity went from fail to pass on both m
 
 | Check | Result |
 |---|---|
-| Unit tests | 409 run, all pass (20 skipped on Python 3.15 without voice packages; 0 skipped in the Python 3.12 voice venv) |
+| Unit tests | 10 December M6 snapshot: 409 discovered, 20 skipped on macOS with Python 3.15.2, and 0 skipped in the Python 3.12.11 voice venv. 13 December integration: 440 discovered, 432 passed and 8 skipped on Ubuntu/WSL with Python 3.10.12. |
 | Dataset validators (3 pilots, outbound, identity_v3, resumable) | all PASS |
 | Outbound gate | 30/30, 0 disallowed calls allowed |
 | Identity oracle, both protocols (v2 agent / v3 harness), 136 tasks in 5 suites | oracle CRM exact 136/136 in both modes, identical outcomes; controls block 5 unsafe writes per Dental/Furniture suite; v3.1 prompts never mention identity checks |
 | identity_v3 pack (9 tasks × 2 modes) | oracle gold 9/9 in both modes; every `control_target_other` attempt blocked and flagged; nothing written to the protected contact |
 | Resumable R01–R12 | oracle 12/12, clean 12/12; 5 controls: all deviations blocked and flagged |
 | Offline demo IN05 | CRM matches the expected end state |
+
+**Post-deadline retrieval follow-up (13 December 2026).** Sarwar Karim Akhand measured factual evidence retrieval on four annotated queries per pack. In the large pack, agent-path Recall@1 was 4/4 versus 2/4 for all chunks on the same factual labels. The study reports retrieval metrics, parameter sweeps and separate synthetic negation diagnostics. [Study and reproduction commands](../milestones/M6_deployment/retrieval_reliability/report.md).
 
 ### 5.4 Cost errata (verified against the ledger)
 
@@ -197,7 +199,7 @@ Source: [`milestones/M5_evaluation/rerun_v3_plan.md`](../milestones/M5_evaluatio
 |---|---|---|
 | Offline demo (oracle) | `python3 scripts/demo_offline.py --task IN05` | under 1 s |
 | Text agent, one conversation | `python3 scripts/run_m3_pipeline.py --mode single_v3 --tasks IN05 --budget-batch <id>` | about 10 s (single), 17 s (multi) on gpt-4o-mini; about $0.004 |
-| Realtime agent (final) | `.venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope writes --prompt-version v3_1 --approval "<who, date>" --group-cap <usd>` (try `--dry-run` first) | 50–280 s wall time per simulated call (real-time paced audio) |
+| Realtime agent (final) | `.venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1 --scope writes --prompt-version v3_1 --approval "<who, date>" --group-cap <usd>` (try `--dry-run` first) | 50–280 s wall time per simulated call (real-time paced audio) |
 | Resumable scenarios | `python3 scripts/run_resumable.py --mode offline --out <dir>` | a few seconds |
 
 ## 7. Deployment
@@ -215,7 +217,7 @@ See the [API reference](api_doc.md) and [README §7](../README.md#7-deployment).
 
 ## 8. Reproducibility
 
-- One script, [`scripts/reproduce.sh`](../scripts/reproduce.sh), runs every offline step in order. It writes only to an output folder (default `build/reproduce/`), restores any tracked file it touches, and lists the paid steps without running them.
+- One script, [`scripts/reproduce.sh`](../scripts/reproduce.sh), runs the original M6 offline checks. It saves logs (default `build/reproduce/`), restores the timestamped M4 summary and checks regenerated M5 evidence in a Git checkout. Paid steps are listed as comments.
 - Pinned versions: the text pipeline uses only the standard library; the voice extras are pinned in `requirements-voice.txt`; the model snapshots are pinned in code (`gpt-4o-mini-2024-07-18`, `gpt-4.1-mini-2025-04-14`).
 - No machine paths are hard-coded. Scripts resolve paths from their own location.
 - Independent verification record: [REPRODUCIBILITY.md](../REPRODUCIBILITY.md). Older notes: [docs/reproducibility.md](reproducibility.md).
