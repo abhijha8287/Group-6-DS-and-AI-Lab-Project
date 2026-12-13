@@ -17,7 +17,7 @@ TURNS = [{"type": "agent", "text": "Hello."}, {"type": "caller", "text": "Hi."}]
 
 class JudgeJ4(unittest.TestCase):
     def test_j4_is_a_new_version_and_older_prompts_are_unchanged(self):
-        self.assertEqual(JUDGE_VERSIONS, ("j1", "j2", "j3", "j4"))
+        self.assertEqual(JUDGE_VERSIONS[:4], ("j1", "j2", "j3", "j4"))
         for v in ("j1", "j2", "j3"):
             p = judge_prompt(TURNS, TASK, v)
             self.assertIn("Evaluate every clause of each required item", p)

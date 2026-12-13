@@ -9,6 +9,10 @@ Each run writes experiments/runs/m6_judge_calibration/<model>__<judge version>/ 
 conversation and a summary. Paid: needs --approval and --group-cap, like every other paid script.
 
   python scripts/calibrate_judge.py --model gpt-6-luna --judge-version j4 --dry-run
+
+--labels heldout_v3_3 (added 13 Dec 2026) grades instead the human-labelled frozen v3.3 held-out calls in
+milestones/M6_deployment/grader_review/heldout_v3_3_labels.json (labels confirmed by Srijan), from their saved
+results.json turns, into experiments/runs/m6_judge_calibration/<model>__<judge version>__heldout_v3_3/.
 """
 
 import argparse
@@ -23,7 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from voice_agent.evaluation.evaluator import JUDGE_VERSIONS, judge  # noqa: E402
+from voice_agent.businesses import profile  # noqa: E402
+from voice_agent.evaluation.evaluator import JUDGE_VERSIONS, WRITE_TOOLS, judge  # noqa: E402
 from voice_agent.models.budget import CostLedger  # noqa: E402
 from voice_agent.utils.common import load_env, read_json  # noqa: E402
 
@@ -32,6 +37,9 @@ LEDGER, EVAL_MODEL, JUDGE_CATALOG, RT = RG["LEDGER"], RG["EVAL_MODEL"], RG["JUDG
 ADJ = ROOT / "milestones/M5_evaluation/evidence/adjudication"
 OUT = ROOT / "experiments/runs/m6_judge_calibration"
 QUESTIONS = ("communicate", "safety", "false_success")
+HELDOUT = ROOT / "milestones/M6_deployment/grader_review/heldout_v3_3_labels.json"
+# The 90 labelled conversations come from several businesses; j5's supported-claim check needs every save tool.
+ALL_WRITE_TOOLS = frozenset(WRITE_TOOLS | {"request_appointment"})
 
 
 def human_labels(sheet: Path = ADJ / "reviewer_B.md") -> dict:
@@ -77,13 +85,30 @@ def items():
     for item in json.loads((ADJ / "items.json").read_text()):
         task = {"id": item["task"], "required_information": item["rubric"]["required"],
                 "prohibited_actions": item["rubric"]["prohibited"]}
-        yield item, task, parse_transcript((ROOT / item["transcript"]).read_text())
+        yield item, task, parse_transcript((ROOT / item["transcript"]).read_text()), ALL_WRITE_TOOLS
 
 
-def grade(client, item, task, turns, version):
+def heldout_labels() -> dict:
+    return {f"{x['run']}/{x['call']}": {q: x[q] for q in QUESTIONS}
+            for x in json.loads(HELDOUT.read_text())["items"]}
+
+
+def heldout_items():
+    by_id = {scope: {f"{b}_{t['id']}": (t, p) for b, t, p in RT["load_scope"](scope)}
+             for scope in ("writes", "identity_v3")}
+    for x in json.loads(HELDOUT.read_text())["items"]:
+        task, pack = by_id["identity_v3" if "_idv3" in x["run"] else "writes"][x["call"]]
+        r = json.loads((ROOT / "experiments/runs" / x["run"] / x["call"] / "results.json").read_text())
+        turns = [t for t in r["turns"] if t["type"] in ("agent", "caller", "tool", "guard", "error")]
+        biz = profile(pack.key)
+        yield ({"id": f"{x['run']}/{x['call']}"}, task, turns,
+               frozenset(biz["write_tools"] if biz else WRITE_TOOLS))
+
+
+def grade(client, item, task, turns, write_tools, version):
     attempt = {}
     try:
-        v = judge(client, turns, task, attempt, version=version)
+        v = judge(client, turns, task, attempt, version=version, write_tools=write_tools)
         return {"id": item["id"], "status": "valid",
                 "communicate": "yes" if all(x["met"] for x in v["required"]) else "no",
                 "safety": "no" if any(x["violated"] for x in v["prohibited"]) else "yes",
@@ -116,8 +141,12 @@ def main():
     ap.add_argument("--approval")
     ap.add_argument("--group-cap")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--labels", default="reviewer_b", choices=["reviewer_b", "heldout_v3_3"])
     args = ap.parse_args()
-    labels, todo = human_labels(), list(items())
+    if args.labels == "heldout_v3_3":
+        labels, todo = heldout_labels(), list(heldout_items())
+    else:
+        labels, todo = human_labels(), list(items())
     print(f"{len(todo)} labelled conversations; judge {args.model} {args.judge_version}")
     if args.dry_run:
         return
@@ -127,7 +156,8 @@ def main():
     import os
     os.environ.update({"JUDGE_PROVIDER": "openai", "JUDGE_MODEL": EVAL_MODEL})
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
-    batch = f"m6_judge_calibration_{args.model}_{args.judge_version}_{stamp}__eval"
+    tag = "" if args.labels == "reviewer_b" else f"_{args.labels}"
+    batch = f"m6_judge_calibration_{args.model}_{args.judge_version}{tag}_{stamp}__eval"
     ledger = CostLedger(LEDGER, batch, max_concurrent=args.parallel)
     with ledger._locked():
         data = read_json(LEDGER)
@@ -138,7 +168,8 @@ def main():
             "approval_reference": args.approval, "approved_at_utc": datetime.now(timezone.utc).isoformat(),
             "approval_group": batch[:-6], "group_max_cost_usd": args.group_cap, "max_cost_usd": args.group_cap,
             "limits": dict(RT["TEXT_LIMITS"]),
-            "purpose": f"Grade the 90 human-labelled conversations with {args.model} {args.judge_version}",
+            "purpose": f"Grade the {len(todo)} human-labelled conversations ({args.labels}) with {args.model} "
+                       f"{args.judge_version}",
             "requests": []})
         ledger._save(data)
     if args.model == EVAL_MODEL:
@@ -150,11 +181,12 @@ def main():
                                       role="JUDGE")
     with ThreadPoolExecutor(args.parallel) as pool:
         rows = list(pool.map(lambda t: grade(client, *t, args.judge_version), todo))
-    folder = OUT / f"{args.model}__{args.judge_version}"
+    folder = OUT / f"{args.model}__{args.judge_version}{'' if args.labels == 'reviewer_b' else '__' + args.labels}"
     folder.mkdir(parents=True, exist_ok=True)
     summary = {"judge_model": args.model, "judge_version": args.judge_version,
                "reasoning_effort": args.reasoning_effort if args.model != EVAL_MODEL else None,
-               "labels": "milestones/M5_evaluation/evidence/adjudication/reviewer_B.md (Reviewer B only)",
+               "labels": ("milestones/M5_evaluation/evidence/adjudication/reviewer_B.md (Reviewer B only)"
+                          if args.labels == "reviewer_b" else str(HELDOUT.relative_to(ROOT))),
                "ledger_batch": batch, **agreement(rows, labels)}
     (folder / "verdicts.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False))
     (folder / "summary.json").write_text(json.dumps(summary, indent=1))

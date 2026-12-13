@@ -9,6 +9,9 @@ batch and approval group. Needs --approval and --group-cap from the user.
 
   python scripts/regrade_realtime_j3.py --runs m5_realtime_rt21-mini_v3_1_r2 m5_realtime_rt21-mini_v3_1_idv3_r2 \
       --approval "..." --group-cap 0.05 [--dry-run]
+
+--judge-version (added 13 Dec 2026, default j3 as before) picks another judge prompt, e.g. j5 with
+--judge-model gpt-6-luna --tag luna_j5.
 """
 
 import argparse
@@ -85,6 +88,7 @@ def main():
     ap.add_argument("--reasoning-effort", default="low")
     ap.add_argument("--tag", default="j3", help="writes results_<tag>.json next to results.json")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--judge-version", default="j3", choices=["j3", "j4", "j5"])
     args = ap.parse_args()
     todo = [c for run in args.runs for c in cases(run)][:args.limit]
     for folder, r, _ in todo:
@@ -111,7 +115,7 @@ def main():
             "id": batch, "model": model, "allocation": "audio_experiments", "approved": True,
             "approval_reference": args.approval, "approved_at_utc": datetime.now(timezone.utc).isoformat(),
             "approval_group": batch[:-6], "group_max_cost_usd": args.group_cap, "max_cost_usd": args.group_cap,
-            "limits": limits, "purpose": f"Re-grade saved Realtime conversations with j3 on {model}",
+            "limits": limits, "purpose": f"Re-grade saved Realtime conversations with {args.judge_version} on {model}",
             "requests": []})
         ledger._save(data)
     if model == EVAL_MODEL:
@@ -124,7 +128,7 @@ def main():
         turns = [t for t in r["turns"] if t["type"] in ("agent", "caller", "tool", "guard", "error")]
         new = score(task, pack.seed, r["final_state"], turns, r["tool_log"], judge,
                     expected_state_fn=biz["expected_state"] if biz else None,
-                    write_tools=biz["write_tools"] if biz else WRITE_TOOLS, judge_version="j3")
+                    write_tools=biz["write_tools"] if biz else WRITE_TOOLS, judge_version=args.judge_version)
         reward = new["reward"]
         new.update(regraded_from=r.get("judge_version", "j1"), ledger_batch=batch, judge_model=model,
                    judge_reasoning_effort=args.reasoning_effort if model != EVAL_MODEL else None)
