@@ -113,7 +113,33 @@ export function parseCreateContact(value: unknown) {
   return { business, name: name.trim(), email: email.trim().toLowerCase(), profile: fields };
 }
 
+/** The body of POST /api/crm {action: "decide", …}: staff confirm or decline a requested appointment or callback. */
+export function parseDecision(value: unknown) {
+  if (!isObject(value)) throw new Error('Expected a decision.');
+  const { business, collection, id, decision, note, staff_id: staff } = value;
+  if (business !== 'solar' && business !== 'dental' && business !== 'furniture') throw new Error('Unknown business.');
+  if (collection !== 'appointments' && collection !== 'callbacks') throw new Error('Only appointments and callbacks can be confirmed.');
+  if (typeof id !== 'string' || !/^(AP|CB)[0-9]{1,4}$/.test(id)) throw new Error('Unknown booking.');
+  if (decision !== 'confirmed' && decision !== 'declined') throw new Error('Choose confirm or decline.');
+  if (note !== undefined && note !== null && (typeof note !== 'string' || note.length > 300)) throw new Error('Keep the note under 300 characters.');
+  if (typeof staff !== 'string' || !staff.trim() || staff.length > 40) throw new Error('Enter your staff ID (up to 40 characters).');
+  return { business, collection, id, decision, note: typeof note === 'string' ? note.trim() : '', staff_id: staff.trim() };
+}
+
+/** Requested (not yet decided) bookings of a business that are still in the future, soonest first. */
+export function pendingBookings(state: CrmState | null, now = Date.now()) {
+  if (!state) return [];
+  return (['appointments', 'callbacks'] as const).flatMap(collection => state[collection]
+    .filter(record => record.status === 'requested' && typeof record.at === 'string' && Date.parse(record.at) > now)
+    .map(record => ({ collection, record })))
+    .sort((a, b) => String(a.record.at).localeCompare(String(b.record.at)));
+}
+
 const ERRORS: Record<string, string> = {
+  already_decided: 'Someone already confirmed or declined this booking. Refresh to see it.',
+  unknown_record: 'That booking no longer exists (the CRM may have been reset).',
+  invalid_decision: 'Choose confirm or decline, with a note under 300 characters.',
+  invalid_staff_id: 'Enter your staff ID.',
   email_exists: 'A customer with that email is already in this CRM.',
   invalid_email: 'Use a made-up email ending in @example.invalid.',
   invalid_name: 'Enter a name (up to 80 characters).',

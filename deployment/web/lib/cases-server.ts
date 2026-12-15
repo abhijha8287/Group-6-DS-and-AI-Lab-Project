@@ -47,7 +47,7 @@ function runScript(relative: string, args: string[], body: unknown, env: NodeJS.
         try { data = JSON.parse(String(stdout)); } catch { data = null; }
         if (data && typeof data === 'object' && !Array.isArray(data)) {
           const record = data as Record<string, unknown>;
-          if (typeof record.error === 'string') return resolve({ ok: false, error: record.error, status: ['unknown_handoff', 'unknown_business'].includes(record.error) ? 404 : 409 });
+          if (typeof record.error === 'string') return resolve({ ok: false, error: record.error, status: ['unknown_handoff', 'unknown_business', 'unknown_record'].includes(record.error) ? 404 : 409 });
           if (!error) return resolve({ ok: true, data: record });
         }
         resolve({ ok: false, error: 'case_store_unavailable', status: 503 });

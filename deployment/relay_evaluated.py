@@ -340,7 +340,11 @@ class EvaluatedCall:
             event["blocked"] = GUARD_REFUSAL  # refused by the provenance guard before reaching the CRM
         if self.crm is not None and event["write"] and result.get("success") is not False:
             try:  # keep what this call wrote in the business's demo CRM (the next call starts from it)
-                self.crm.save_changes(self.seed, self.sandbox.state)
+                # Merge only what changed since this call's last save, so a record someone else changed in the
+                # meantime (a staff decision, another call) is not overwritten by this call's older copy.
+                from voice_agent.utils.common import deep_copy
+                self.crm.save_changes(getattr(self, "_crm_base", self.seed), self.sandbox.state)
+                self._crm_base = deep_copy(self.sandbox.state)
             except Exception as exc:  # never change the agent's tool result because the demo store failed
                 event["crmSaveError"] = type(exc).__name__
         if name == "search_docs" and isinstance(args, dict) and isinstance(args.get("query"), str) and result.get("success"):

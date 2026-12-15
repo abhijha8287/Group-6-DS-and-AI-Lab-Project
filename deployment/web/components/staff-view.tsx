@@ -6,6 +6,7 @@ import { plainTime } from '../lib/demo';
 import { FACT_LABELS, factValue, parseCaseView, staffError, type CaseView } from '../lib/resumable-mode';
 import CaseCard from './case-card';
 import { ResumableNav } from './resumable-demo';
+import BookingInbox from './booking-inbox';
 
 type HandoffRow = { id: string; case_id: string; contact_id: string; contact_name: string | null; status: string; title: string; created_at: string | null; resolved_at: string | null; staff_id: string | null; created_by?: string };
 type CallbackRow = { id: string; contact_id: string; contact_name: string | null; at: string; status: string; replaced_by: string | null };
@@ -68,9 +69,11 @@ export default function StaffView() {
     <main className="demo-main">
       <div className="demo-hero">
         <p className="demo-kicker">Staff view</p>
-        <h1>Handoffs waiting for a decision</h1>
-        <p>When the assistant can’t answer a caller, it sends the question here with what the caller already confirmed. Your decision is what the assistant tells them on their next call.</p>
+        <h1>Staff inbox</h1>
+        <p>Confirm the bookings the assistant took, and decide the questions it couldn’t answer. Whatever you decide here is what the assistant tells the customer on their next call.</p>
       </div>
+      <BookingInbox />
+      <h2 className="staff-section-title">Handoffs waiting for a decision</h2>
       <div className="case-actions staff-toolbar">
         <button className="text-button" onClick={() => void load()}><RefreshCw size={14} />Refresh</button>
         <button className="text-button" onClick={() => void reset()} disabled={busy}><RotateCcw size={14} />Reset demo cases</button>

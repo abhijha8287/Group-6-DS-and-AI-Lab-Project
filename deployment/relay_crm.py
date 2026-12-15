@@ -13,6 +13,9 @@ process. Everything in it is synthetic.
     python3 deployment/relay_crm.py state dental              # contacts, appointments, callbacks, handoffs
     python3 deployment/relay_crm.py contact dental C15        # {"exists": true|false}
     python3 deployment/relay_crm.py create_contact < body.json  # {"business", "name", "email", "profile"?}
+    python3 deployment/relay_crm.py decide < body.json        # staff confirm or decline a requested booking:
+                                                              # {"business", "collection", "id", "decision",
+                                                              #  "note"?, "staff_id"}
     python3 deployment/relay_crm.py reset dental              # back to the seed (or: reset all)
 
 Relay harness ``relay_h3`` adds call memory: when a call with a recognised caller ends, a short record of it
@@ -55,7 +58,10 @@ CUSTOM_HISTORY = "Profile created on the Relay demo page (custom caller); no enq
 # appointment hours, so this is a demo choice, not business policy.
 SLOT = timedelta(minutes=30)
 OPEN_HOUR, CLOSE_HOUR = 10, 18
-INACTIVE = {"cancelled", "replaced"}
+INACTIVE = {"cancelled", "replaced", "declined"}  # a declined request frees its slot
+DECISIONS = ("confirmed", "declined")
+BOOKINGS = ("appointments", "callbacks")
+MAX_NOTE = 300
 # Profile fields a new customer may give when they register (all optional), with the values the sandboxes accept.
 PROFILE_FIELDS = {
     "solar": {"home_ownership": ["owner", "co_owner", "tenant"], "roof_type": ["RCC", "metal_sheet"],
@@ -217,6 +223,32 @@ class CrmStore:
             self._write(collections)
         return contact
 
+    # -- staff decisions on requested bookings ---------------------------------------------------------------------
+
+    def decide(self, collection, record_id, decision, note, staff_id) -> dict:
+        """Staff confirm or decline a requested appointment or callback (once). The caller hears it next call."""
+        if collection not in BOOKINGS or not isinstance(record_id, str):
+            raise CrmError("unknown_record")
+        if decision not in DECISIONS:
+            raise CrmError("invalid_decision")
+        note = note.strip() if isinstance(note, str) else ""
+        if len(note) > MAX_NOTE:
+            raise CrmError("invalid_decision")
+        if not isinstance(staff_id, str) or not 0 < len(staff_id.strip()) <= 40:
+            raise CrmError("invalid_staff_id")
+        with self._locked():
+            collections, _ = self._collections()
+            record = next((r for r in collections[collection] if r.get("id") == record_id), None)
+            if record is None:
+                raise CrmError("unknown_record")
+            if record.get("status") != "requested":
+                raise CrmError("already_decided")
+            record["status"] = decision
+            record["staff_decision"] = {"decision": decision, "note": note or None, "staff_id": staff_id.strip(),
+                                        "decided_at": iso(now())}
+            self._write(collections)
+        return record
+
     # -- call memory (relay_h3) ----------------------------------------------------------------------------------
 
     def record_call(self, entry: dict) -> None:
@@ -237,8 +269,11 @@ class CrmStore:
         contact = self.contacts().get(contact_id)
         if contact is None:
             return None
+        state = self.load()
+        bookings = [dict(r, kind=name[:-1]) for name in BOOKINGS for r in state.get(name) or []
+                    if r.get("contact_id") == contact_id]
         return caller_brief(contact, self.calls_for(contact_id), contact_id not in {
-            c["id"] for c in pack(self.business).seed["contacts"]})
+            c["id"] for c in pack(self.business).seed["contacts"]}, bookings)
 
     def reset(self) -> None:
         with self._locked():
@@ -299,7 +334,18 @@ def _when(value) -> str:
     return f"{moment:%A} {moment.day} {moment:%B %Y} at {moment:%H:%M}"
 
 
-def caller_brief(contact: dict, calls: list, registered: bool) -> str:
+def _booking_line(record: dict) -> str:
+    what = ("appointment" + (f" ({record['visit_mode'].replace('_', ' ')})" if record.get("visit_mode") else "")
+            if record["kind"] == "appointment" else "callback")
+    status = record.get("status") or "requested"
+    decision = record.get("staff_decision") or {}
+    words = {"requested": "requested, staff have not confirmed it yet", "confirmed": "confirmed by staff",
+             "declined": "declined by staff"}.get(status, status.replace("_", " "))
+    note = f' Staff note: "{decision["note"]}"' if decision.get("note") else ""
+    return f"- {what} on {_when(record.get('at'))}: {words}.{note}"
+
+
+def caller_brief(contact: dict, calls: list, registered: bool, bookings: list | None = None) -> str:
     skip = {"id", "name", "email", "history", "consent", "consent_record", "attempts", "last_attempt_at", "opted_out"}
     profile = "; ".join(f"{k.replace('_', ' ')}: {str(v).replace('_', ' ')}" for k, v in contact.items()
                         if k not in skip and v not in (None, "", False))
@@ -307,6 +353,10 @@ def caller_brief(contact: dict, calls: list, registered: bool) -> str:
              f"Caller: {contact.get('name')} ({contact.get('id')})" + (f"; {profile}." if profile else ".")]
     if registered:
         lines.append("They registered as a new customer on the business's website; this may be their first call.")
+    if bookings:
+        lines.append("Their appointments and callbacks on record (the current status; tell them if they ask, and say "
+                     "plainly if staff confirmed or declined one):")
+        lines += [_booking_line(r) for r in sorted(bookings, key=lambda r: str(r.get("at")))]
     if calls:
         lines.append("Their previous calls with you (most recent first, kept by the phone system):")
         for n, call in enumerate(calls, 1):
@@ -395,6 +445,18 @@ def main(argv=None, stdin=sys.stdin) -> int:
                 raise CrmError("expected_json_object")
             result = {"contact": CrmStore(body.get("business")).create_contact(body.get("name"), body.get("email"),
                                                                               body.get("profile"))}
+        elif command == "decide" and len(args) == 1:
+            raw = stdin.read(4 * 1024 + 1)
+            if len(raw) > 4 * 1024:
+                raise CrmError("too_large")
+            try:
+                body = json.loads(raw)
+            except ValueError:
+                raise CrmError("expected_json_object") from None
+            if not isinstance(body, dict):
+                raise CrmError("expected_json_object")
+            result = {"record": CrmStore(body.get("business")).decide(
+                body.get("collection"), body.get("id"), body.get("decision"), body.get("note"), body.get("staff_id"))}
         elif command == "reset" and len(args) == 2:
             for business in (BUSINESSES if args[1] == "all" else (args[1],)):
                 CrmStore(business).reset()

@@ -207,5 +207,52 @@ class CallMemory(CrmCase):
             relay_crm.CrmStore("solar").create_contact("Y", "y@example.invalid", {"pincode": "12"})
 
 
+class StaffDecisions(CrmCase):
+    def test_staff_confirm_a_booking_and_the_caller_is_told_next_call(self):
+        self.book(self.call("dental", "C01", memory=True), "2026-11-23T15:40:00+05:30", "video")
+        before = self.call("dental", "C01", memory=True).brief
+        self.assertIn("appointment (video) on Monday 23 November 2026 at 15:40: requested, staff have not confirmed", before)
+        store = relay_crm.CrmStore("dental")
+        record = store.decide("appointments", "AP01", "confirmed", "Join five minutes early.", "ST01")
+        self.assertEqual(record["status"], "confirmed")
+        self.assertEqual(record["staff_decision"]["staff_id"], "ST01")
+        after = self.call("dental", "C01", memory=True).brief
+        self.assertIn("15:40: confirmed by staff. Staff note: \"Join five minutes early.\"", after)
+        with self.assertRaises(relay_crm.CrmError) as caught:
+            store.decide("appointments", "AP01", "declined", "", "ST02")
+        self.assertEqual(caught.exception.code, "already_decided")
+        self.assertFalse(self.call("dental", "C02").execute(
+            "check_appointment_availability", {"at": "2026-11-23T15:40:00+05:30", "visit_mode": "video"})["available"])
+
+    def test_a_declined_request_frees_its_slot_and_bad_decisions_are_refused(self):
+        self.book(self.call("dental", "C01"), "2026-11-23T15:40:00+05:30")
+        store = relay_crm.CrmStore("dental")
+        for args, code in ((("appointments", "AP99", "confirmed", "", "S"), "unknown_record"),
+                           (("contacts", "C01", "confirmed", "", "S"), "unknown_record"),
+                           (("appointments", "AP01", "maybe", "", "S"), "invalid_decision"),
+                           (("appointments", "AP01", "declined", "x" * 301, "S"), "invalid_decision"),
+                           (("appointments", "AP01", "declined", "", " "), "invalid_staff_id")):
+            with self.assertRaises(relay_crm.CrmError) as caught:
+                store.decide(*args)
+            self.assertEqual(caught.exception.code, code)
+        store.decide("appointments", "AP01", "declined", "The dentist is away that day.", "ST01")
+        self.assertIn("declined by staff", store.caller_brief("C01"))
+        self.assertTrue(self.call("dental", "C02").execute(
+            "check_appointment_availability", {"at": "2026-11-23T15:40:00+05:30", "visit_mode": "video"})["available"])
+
+    def test_a_decision_made_during_a_call_is_not_overwritten_by_that_call(self):
+        call = self.call("solar", "C01")
+        call.on_agent_message("Shall I book a callback on 23 November at 11 am?")
+        call.on_caller_transcript("Yes.")
+        call.execute("check_availability", {"at": "2026-11-23T11:00:00+05:30"})
+        self.assertTrue(call.execute("schedule_callback", {"at": "2026-11-23T11:00:00+05:30"})["success"])
+        new_id = relay_crm.CrmStore("solar").state()["callbacks"][-1]["id"]
+        relay_crm.CrmStore("solar").decide("callbacks", new_id, "confirmed", "", "ST01")
+        call.on_agent_message("Shall I stop voice follow-up?")
+        call.on_caller_transcript("Yes, stop.")
+        call.execute("record_opt_out", {})
+        self.assertEqual(relay_crm.CrmStore("solar").state()["callbacks"][-1]["status"], "confirmed")
+
+
 if __name__ == "__main__":
     unittest.main()

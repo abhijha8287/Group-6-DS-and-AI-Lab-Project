@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crmDiff, customContacts, parseCreateContact, parseCrmState, type CrmState } from '../lib/crm.ts';
+import { crmDiff, customContacts, parseCreateContact, parseCrmState, parseDecision, pendingBookings, type CrmState } from '../lib/crm.ts';
 import { customPersona, demoSessionRequest, TEST_SCRIPT } from '../lib/demo.ts';
 import { evaluatedMetadata, needsCrmLookup } from '../lib/evaluated-mode.ts';
 import { parseSessionRequest } from '../lib/session-server.ts';
@@ -70,4 +70,17 @@ test('the test script covers writes, the two-call handoff and refusals', () => {
   for (const needle of ['SunGrid', 'BrightSmile', 'Meera', 'Staff page', 'Prompt injection', 'Out of scope', 'What did I talk about last time?', 'Register a new identity'])
     assert.ok(text.includes(needle), needle);
   for (const group of TEST_SCRIPT) for (const item of group.cases) assert.ok(item.say && item.expect && item.where);
+});
+
+test('staff decisions: only requested appointments and callbacks, checked before Python', () => {
+  const body = { business: 'dental', collection: 'appointments', id: 'AP01', decision: 'confirmed', note: ' Arrive early ', staff_id: 'ST01' };
+  assert.deepEqual(parseDecision(body), { ...body, note: 'Arrive early' });
+  for (const bad of [{ ...body, collection: 'contacts' }, { ...body, id: 'C01' }, { ...body, decision: 'maybe' }, { ...body, staff_id: ' ' }, { ...body, note: 'x'.repeat(301) }])
+    assert.throws(() => parseDecision(bad));
+  const state = structuredClone(before);
+  state.appointments.push({ id: 'AP02', at: '2026-11-24T10:00:00+05:30', status: 'requested' }, { id: 'AP01', at: '2026-11-23T10:00:00+05:30', status: 'requested' });
+  state.callbacks.push({ id: 'CB01', at: '2026-11-23T12:00:00+05:30', status: 'confirmed' });
+  const now = Date.parse('2026-11-20T00:00:00+05:30');
+  assert.deepEqual(pendingBookings(state, now).map(item => item.record.id), ['AP01', 'AP02']);  // seed CB00 (3 Nov) is past
+  assert.deepEqual(pendingBookings(state, Date.parse('2026-11-23T11:00:00+05:30')).map(item => item.record.id), ['AP02']);
 });
