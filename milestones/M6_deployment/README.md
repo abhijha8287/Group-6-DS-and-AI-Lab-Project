@@ -16,10 +16,10 @@ The main guide is the repository [README](../../README.md). This page maps the c
 
 | Item | Where | Status |
 |---|---|---|
-| Deployment or local deployment with setup steps; reason for no hosting | README top ("Deployment and demo") and §7; [docs/overview §4](../../docs/overview.md#4-deployment) | ✅ local only (paid key, sandbox CRM, no telephony) |
-| Main app: Relay voice workspace (Next.js + LiveKit + Python worker) | README top; [user guide §2](../../docs/user_guide.md#2-the-main-app-relay-voice-workspace); [deployment/web/README.md](../../deployment/web/README.md) | 🟡 Documented. `scripts/start_relay_local.sh` and the business presets are on branch `srijan-m5` (commit `9f44a9a`) and still need merging |
+| Deployment | **https://relay-production-1e06868b.up.railway.app** (Railway, Basic auth); README top and [§7](../../README.md#hosted-on-railway); [docs/overview §4](../../docs/overview.md#4-deployment) | ✅ hosted on 13 Dec 2026; local setup also documented |
+| Main app: Relay voice workspace (Next.js + LiveKit + Python worker) | README top; [user guide](../../docs/user_guide.md); [deployment/web/README.md](../../deployment/web/README.md) | ✅ hosted and local (`scripts/start_relay_local.sh`) |
 | Inputs and outputs with examples | [docs/api_doc.md](../../docs/api_doc.md) (real offline responses; Relay `/api/session` from code), README §6 | ✅ |
-| Deployment link and quick start at the top of the README | README top | ✅ quick start. 🟡 Recordings link and demo video pending |
+| Deployment link and quick start at the top of the README | README top ("Live deployment") | ✅ link and quick start. 🟡 Recordings link and demo video pending |
 | Limitations (API key, cost, hardware) | README top and §11; [docs/overview §5](../../docs/overview.md#5-known-limitations-future-work-retraining-and-contacts) | ✅ |
 | Screenshots or demo video | | ❌ pending |
 
@@ -71,7 +71,7 @@ The main guide is the repository [README](../../README.md). This page maps the c
 4. Demo video and screenshots (README, user guide).
 5. ~~Merging `srijan-m5`~~ done: Relay start script and presets are on `srijan-m6`.
 6. The final report PDF, plus member confirmations and signatures.
-7. Reviewer A's adjudication; a live-model run of the resumable feature.
+7. Reviewer A's adjudication; a live-model run of the resumable scenario pack (the feature itself can be tried by voice on the hosted app).
 
 ## What was added for M6
 
@@ -97,4 +97,10 @@ The main guide is the repository [README](../../README.md). This page maps the c
 
 ## Hosting decision
 
-No public deployment. The agent needs a paid key, the CRM is a sandbox, and calling real people is out of scope. The local Relay app, the Docker image and the local API are the supported deployments. A hosted demo would need authentication, a spending cap per visitor and a persistent store (future work).
+Hosted on Railway (13 Dec 2026): **https://relay-production-1e06868b.up.railway.app**. What the earlier plan said a hosted demo needs, and what was done:
+
+- **Authentication:** Basic auth on every request. The login is shared with the instructors and TAs, not committed.
+- **Persistent store:** a Railway volume holds the case store and call logs.
+- **Spending:** each call is capped at 3 minutes. There is no per-visitor dollar cap, so the password is the control, together with the OpenAI account's spending limit.
+
+LiveKit runs in the same container with ICE over TCP, because Railway accepts no inbound UDP. Telephony stays out of scope.

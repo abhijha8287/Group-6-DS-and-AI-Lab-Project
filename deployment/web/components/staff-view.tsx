@@ -7,7 +7,7 @@ import { FACT_LABELS, factValue, parseCaseView, staffError, type CaseView } from
 import CaseCard from './case-card';
 import { ResumableNav } from './resumable-demo';
 
-type HandoffRow = { id: string; case_id: string; contact_id: string; contact_name: string | null; status: string; title: string; created_at: string | null; resolved_at: string | null; staff_id: string | null };
+type HandoffRow = { id: string; case_id: string; contact_id: string; contact_name: string | null; status: string; title: string; created_at: string | null; resolved_at: string | null; staff_id: string | null; created_by?: string };
 type CallbackRow = { id: string; contact_id: string; contact_name: string | null; at: string; status: string; replaced_by: string | null };
 type Overview = { handoffs: HandoffRow[]; callbacks: CallbackRow[]; store: string };
 type HistoryEvent = { id: number; at: string; actor: string; kind: string; session_id: string | null; payload: unknown };
@@ -64,7 +64,7 @@ export default function StaffView() {
   const activeCallbacks = overview?.callbacks.filter(c => c.status === 'active') ?? [];
 
   return <div className="demo-shell">
-    <ResumableNav />
+    <ResumableNav current="/staff" />
     <main className="demo-main">
       <div className="demo-hero">
         <p className="demo-kicker">Staff view</p>
@@ -88,7 +88,7 @@ export default function StaffView() {
           <h3 className="staff-subhead"><CalendarClock size={17} />Callback calendar</h3>
           {activeCallbacks.length ? <ul className="staff-list">{activeCallbacks.map(c => <li key={c.id}><span>{plainTime(c.at)}</span><span className="demo-muted">{c.contact_name ?? c.contact_id} · {c.id}</span></li>)}</ul>
             : <p className="demo-muted">No callbacks booked.</p>}
-          {overview && <p className="demo-muted demo-small">Store: {overview.store}</p>}
+          {overview && <p className="demo-muted demo-small">Every handoff, decision and callback here is a row in the SQLite case store the assistant reads on the next call: {overview.store}</p>}
         </section>
         <section className="demo-panel">
           {!selected ? <p className="demo-muted">Open a handoff from the queue.</p>
@@ -103,7 +103,10 @@ export default function StaffView() {
 function HandoffItem({ row, selected, onOpen }: { row: HandoffRow; selected: boolean; onOpen: (id: string) => void }) {
   return <li><button className={`staff-item ${selected ? 'chosen' : ''}`} onClick={() => onOpen(row.id)}>
     {row.status === 'pending' ? <Hourglass size={14} /> : <CheckCircle2 size={14} />}
-    <span><strong>{row.id} · {row.contact_name ?? row.contact_id}</strong><br /><span className="demo-muted">{row.title}</span></span>
+    <span><strong>{row.id} · {row.contact_name ?? row.contact_id}</strong><br /><span className="demo-muted">{row.title}</span>
+      <br /><small className="demo-muted">{row.created_by && row.created_by !== 'seed'
+        ? `Written by call ${row.created_by.slice(0, 22)}…${row.created_at ? ` at ${plainTime(row.created_at)}` : ''}`
+        : 'Example from the seed data'}</small></span>
   </button></li>;
 }
 

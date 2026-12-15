@@ -35,13 +35,10 @@ How we got there:
 - **Hardware.** Any laptop; no GPU.
 - **Secrets.** In `.env` (git-ignored; template `.env.example`). Only `OPENAI_API_KEY` is needed, and only for paid runs.
 - **Cost guard.** Every paid request must fit inside an approved, capped batch in the cost ledger. Realtime runs refuse to start without `--approval` and `--group-cap`.
-- **Deployment.** All local, with no public hosting:
-  - offline demo;
-  - JSON API on `127.0.0.1:8080` (also as a Docker image);
-  - staff page on `127.0.0.1:8790`;
-  - the paid realtime runner.
-
-  Reasons: a paid key is needed, the CRM is a sandbox, and there is no telephony.
+- **Deployment.**
+  - **Hosted:** the Relay app on Railway, https://relay-production-1e06868b.up.railway.app (Basic auth; login shared with the instructors and TAs). It serves the evaluated v3.3 agent, the resumable-enquiry demo, the Staff page and call logs, from one container with a volume for the case store. Call audio goes over TCP (no inbound UDP on Railway).
+  - **Local:** the offline demo, the JSON API on `127.0.0.1:8080` (also as a Docker image), the staff CLI and page on `127.0.0.1:8790`, and the paid realtime runner.
+  - No telephony.
 
 Full text: [technical_doc §1](../docs/technical_doc.md#1-setup), [README](../README.md).
 

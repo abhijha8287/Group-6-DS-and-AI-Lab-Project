@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { AccessToken, RoomAgentDispatch, RoomServiceClient, TokenVerifier, TrackSource } from 'livekit-server-sdk';
 import { allowedOrigin, authorizedRoom, BodyTooLarge, parseSessionRequest, readBody, readiness } from '../../../lib/session-server.ts';
-import { evaluatedEnabled } from '../../../lib/evaluated-mode.ts';
+import { EVALUATED_MODE, evaluatedEnabled, needsCrmLookup } from '../../../lib/evaluated-mode.ts';
+import { runCrm } from '../../../lib/cases-server.ts';
 import { savingEnabled } from '../../../lib/session-store.ts';
 
 export const runtime = 'nodejs';
@@ -25,8 +26,15 @@ export async function POST(request: Request) {
     if (error instanceof BodyTooLarge) return json({ error: 'Request body exceeds 32 KiB.' }, 413);
     return json({ error: 'Expected a valid JSON body.' }, 400);
   }
+  // A custom caller (a profile in the business's persistent demo CRM) is allowed once the CRM confirms it exists.
+  const fields = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  const customCallers: string[] = [];
+  if (fields.mode === EVALUATED_MODE && needsCrmLookup(fields.business, fields.caller)) {
+    const found = await runCrm(['contact', fields.business as string, fields.caller]);
+    if (found.ok && found.data.exists === true) customCallers.push(fields.caller);
+  }
   let metadata;
-  try { metadata = parseSessionRequest(body, { evaluated: evaluatedEnabled(process.env) }); }
+  try { metadata = parseSessionRequest(body, { evaluated: evaluatedEnabled(process.env), customCallers }); }
   catch (error) { return json({ error: error instanceof Error ? error.message : 'Invalid session request.' }, 400); }
   const url = process.env.LIVEKIT_URL!;
   const key = process.env.LIVEKIT_API_KEY!;
@@ -40,7 +48,8 @@ export async function POST(request: Request) {
   try {
     const token = new AccessToken(key, secret, { identity: `caller-${randomUUID()}`, ttl: 240 });
     token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canPublishSources: [TrackSource.MICROPHONE], canSubscribe: true, canPublishData: false });
-    return json({ token: await token.toJwt(), serverUrl: url, roomName });
+    // LIVEKIT_PUBLIC_URL: the address the browser uses when the server reaches LiveKit locally (hosted single service).
+    return json({ token: await token.toJwt(), serverUrl: process.env.LIVEKIT_PUBLIC_URL?.trim() || url, roomName });
   } catch {
     try { await service.deleteRoom(roomName); } catch { /* room timeout provides cleanup */ }
     return json({ error: 'Unable to create a voice session.' }, 503);

@@ -2,6 +2,18 @@
 
 Simple, step-by-step instructions.
 
+**Quickest way to try it: the hosted app at https://relay-production-1e06868b.up.railway.app.** Your browser asks for a username and password: the username is `relay`, and the password is shared with the instructors and TAs separately. Allow microphone access when asked. The steps are the same as in section 2, at this address instead of `http://127.0.0.1:3000`:
+
+1. **Try the demo** (`/`): pick a business and who you are, tick the consent box and press **Start call**. Say one of the **Things to try**.
+2. **Resumable enquiries** (`/resumable`), the novelty feature:
+   1. Pick **Meera**. On the first call, say your electricity bill is in your spouse's name and ask which documents you need. Confirm the details when they are read back, agree to a staff review, then hang up.
+   2. Open **Staff** (`/staff`), click Meera's handoff, write the decision and the documents to bring, and press **Save decision**.
+   3. Call again as Meera. The assistant tells you the staff answer without asking for the bill details again. Ask for a callback on Friday at 3 pm, then say "Actually, make it 4". It reads back Friday at 4 pm and saves only after you say yes.
+   4. The **case record** panel shows what the store kept. **Reset demo cases** on the Staff page starts again.
+3. **Call logs** (`/sessions`): open any call to see every step, including each tool call.
+
+Each call is a paid call (up to about 40 cents, 3 minutes at most). Audio on the hosted app travels over TCP, so it can lag a little more than a local run.
+
 - **Section 2** is the main app, the **Relay** voice workspace (Next.js). Talking to it needs an OpenAI key and costs money; editing agents does not.
 - **Sections 3–6** run offline, cost nothing and need no API key. This is the path for reviewers and for checking reproducibility.
 - **Section 7** is the paid realtime CRM agent that was evaluated.
@@ -69,7 +81,7 @@ What Relay can and cannot do: by default it answers from the business knowledge,
 4. Start the call. Ask something that needs a write, for example "please stop calling me" or "can I get a callback tomorrow at 11?". The agent must ask you to confirm; say "yes".
 5. The **Saved this call** panel lists the records the agent actually wrote (new enquiries, updates, callbacks, appointments, handoffs, opt-outs). Each call starts from a fresh copy of the demo CRM, and nothing is kept afterwards.
 
-Cost: roughly $0.10–0.40 per three-minute call on `gpt-realtime-2.1` and $0.03–0.12 on `gpt-realtime-2.1-mini` (estimated from the v3.3 evaluation calls in the cost ledger; Relay calls are not charged through the ledger and have no dollar cap). Differences from the evaluation: you speak live and can interrupt, audio is not 8 kHz phone audio, and no test fixtures are loaded, so dental and furniture report no free callback or appointment slot.
+Cost: roughly $0.10–0.40 per three-minute call on `gpt-realtime-2.1` and $0.03–0.12 on `gpt-realtime-2.1-mini` (estimated from the v3.3 evaluation calls in the cost ledger; Relay calls are not charged through the ledger and have no dollar cap). Differences from the evaluation: you speak live and can interrupt, audio is not 8 kHz phone audio, and no test fixtures are loaded. Relay instead uses the live India time, keeps what the agent saves in a per-business demo CRM (see `/crm`, with a reset button) and answers availability from a demo calendar (10:00–18:00, 30-minute slots, no double booking), so dental appointments and furniture callbacks can be booked.
 
 Screenshots: *pending*. <!-- TODO Relay screenshots -->
 

@@ -13,11 +13,13 @@ try:
     from .relay_evaluated import (EVALUATED_MODE, EvaluatedCall, evaluated_enabled, evaluated_model, harness,
                                   save_sessions_enabled, sessions_dir, write_session)
     from .relay_resumable import RESUMABLE_MODE, ResumableCall, parse_relay_dispatch
+    from . import relay_crm
 except ImportError:
     from relay_runtime import build_prompt, lookup_knowledge
     from relay_evaluated import (EVALUATED_MODE, EvaluatedCall, evaluated_enabled, evaluated_model, harness,
                                  save_sessions_enabled, sessions_dir, write_session)
     from relay_resumable import RESUMABLE_MODE, ResumableCall, parse_relay_dispatch
+    import relay_crm
 
 logger = logging.getLogger("relay-voice")
 server = AgentServer(max_retry=0)
@@ -116,13 +118,15 @@ def evaluated_session(config, room, caller_identity):
     resumable = config["mode"] == RESUMABLE_MODE
     info = {"id": room.name, "model": model}
     call = (ResumableCall(config["callerContactId"], info) if resumable
-            else EvaluatedCall(config["business"], config["callerContactId"], info))
+            # Relay harness relay_h3: live IST clock, persistent demo CRM, demo calendar, caller brief + call memory.
+            else EvaluatedCall(config["business"], config["callerContactId"], info, now=relay_crm.now(),
+                               crm=relay_crm.CrmStore(config["business"]), calendar=True, memory=True))
     stream_flow(call, room, caller_identity)
     _FLOWS[room.name] = call
 
     async def publish():
         """Hand the records this call actually wrote to the page (participant attribute). The evaluated mode
-        keeps nothing after the call; the resumable mode also sends the caller's case (kept in the case store)."""
+        keeps them in its demo CRM (relay_crm); the resumable mode also sends the caller's case (case store)."""
         attributes = {"relay.saved": json.dumps({"version": 1, "records": call.saved_records()}, ensure_ascii=False)}
         if resumable:
             attributes["relay.case"] = json.dumps(call.case_snapshot(), ensure_ascii=False, default=str)

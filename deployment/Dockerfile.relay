@@ -1,0 +1,29 @@
+# Hosted Relay (for example on Railway) in ONE container: LiveKit server, the Python worker, the Next.js app and
+# Caddy (one public port; see Caddyfile.relay and start_relay_hosted.sh). The Staff page and the worker share the
+# case store on one disk: mount a volume at /data. Configure with environment variables only.
+
+FROM node:24-slim AS web
+WORKDIR /app/deployment/web
+COPY deployment/web/package.json deployment/web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY deployment/web/ ./
+RUN npm run build && npm prune --omit=dev
+
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 \
+    RELAY_CASES_DB=/data/cases.sqlite RELAY_CRM_DIR=/data/crm RELAY_SESSIONS_DIR=/data/relay-sessions RELAY_PYTHON=/usr/local/bin/python
+COPY --from=web /usr/local/bin/node /usr/local/bin/node
+COPY --from=livekit/livekit-server:v1.14.0 /livekit-server /usr/local/bin/livekit-server
+COPY --from=caddy:2 /usr/bin/caddy /usr/local/bin/caddy
+RUN apt-get update && apt-get install -y --no-install-recommends socat && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements-voice.txt ./
+RUN pip install --no-cache-dir -r requirements-voice.txt
+COPY src src
+COPY scripts scripts
+COPY milestones milestones
+COPY deployment/*.py deployment/start_relay_hosted.sh deployment/Caddyfile.relay deployment/
+COPY --from=web /app/deployment/web deployment/web
+RUN mkdir -p /data
+EXPOSE 3000
+CMD ["bash", "deployment/start_relay_hosted.sh"]

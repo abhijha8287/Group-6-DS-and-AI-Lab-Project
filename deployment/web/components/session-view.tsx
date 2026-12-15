@@ -7,18 +7,11 @@ import { BROWSER_FLOWS_KEY, flowSummary, formatOffset, parseBrowserFlows, tokenU
 import { callerLabel, EVALUATED_NAMES, isDemoBusiness } from '../lib/evaluated-mode';
 import { RESUMABLE_MODE, resumableCallerLabel } from '../lib/resumable-mode';
 import CallFlow from './call-flow';
+import SiteNav from './site-nav';
 
 export function SessionsShell({ children }: { children: React.ReactNode }) {
   return <div className="demo-shell">
-    <header className="demo-topbar">
-      <a className="wordmark" href="/" aria-label="Relay home"><span className="brand-symbol"><AudioLines size={23} strokeWidth={2.5} /></span>relay<span className="brand-period">.</span></a>
-      <nav className="demo-nav">
-        <a className="demo-advanced" href="/resumable"><FolderOpen size={15} />Resumable enquiries</a>
-        <a className="demo-advanced" href="/staff"><UserCog size={15} />Staff</a>
-        <a className="demo-advanced" href="/sessions"><History size={15} />Call logs</a>
-        <a className="demo-advanced" href="/">Try the demo</a>
-      </nav>
-    </header>
+    <SiteNav current="/sessions" />
     <main className="demo-main sessions-main">{children}</main>
   </div>;
 }

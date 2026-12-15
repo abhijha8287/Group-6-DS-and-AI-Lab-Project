@@ -232,7 +232,18 @@ See the [API reference](api_doc.md) and [README §7](../README.md#7-deployment).
   - limits: loopback origin, no authentication, 3-minute calls, no ledger cap.
 - Local Python and Docker serve the JSON API on `127.0.0.1:8080`: loopback only, 20 in-memory sessions, no authentication.
 - The staff page is on `127.0.0.1:8790`: loopback only, exact-host check, same-origin JSON POSTs.
-- There is no public hosting (paid key, sandbox CRM, no telephony).
+- **Hosted on Railway** (https://relay-production-1e06868b.up.railway.app): one service built from `deployment/Dockerfile.relay` (Node 24 build stage, then Python 3.12 with `requirements-voice.txt`, the LiveKit server binary v1.14.0, Caddy and socat). `deployment/start_relay_hosted.sh` starts:
+  - LiveKit on 7880, with ICE over TCP. It listens on the Railway TCP proxy's public port and advertises the proxy's IP, and socat forwards container port 7881 to it;
+  - the worker (`LIVEKIT_URL=ws://127.0.0.1:7880`);
+  - Next.js on 127.0.0.1:3001, without the OpenAI key;
+  - Caddy on `$PORT` (`deployment/Caddyfile.relay`), which routes `/rtc` and `/twirp` to LiveKit and the rest to Next.js.
+
+  If any process exits, the container stops and Railway restarts it.
+  - Access: HTTP Basic auth on every request (`proxy.ts`, `lib/basic-auth.ts`), and state-changing requests must come from the public origin (`RELAY_PUBLIC_ORIGIN=true`, `RELAY_APP_ORIGIN`).
+  - The browser gets `LIVEKIT_PUBLIC_URL` (`wss://<domain>`).
+  - The case store and call logs live on a Railway volume at `/data` (`RELAY_CASES_DB`, `RELAY_SESSIONS_DIR`).
+- **Resumable mode on live calls** (`deployment/relay_resumable.py`, mode `resumable_v3`, needs `RELAY_EVALUATED_ENABLED=true`): the `v3_resumable` prompt, `RESUMABLE_TOOL_SCHEMAS` and `ResumableSandbox` from §4.5 over the shared store (`deployment/relay_cases.py`, also the Staff page's JSON command line). Two demo-only differences from the offline scenarios: the clock is the real Asia/Kolkata time, and the harness adds one line naming today's weekday and date. The prompt itself is unchanged.
+- Only the Relay app is hosted: the evaluation runner, JSON API and staff CLI stay local; no telephony.
 
 ## 8. Reproducibility
 

@@ -70,7 +70,9 @@ Architecture history: [M3 report §2](../milestones/M3_architecture/report.md#2-
 
 ## 4. Deployment
 
-There is **no public hosted demo**. The agent needs a paid OpenAI key with a spending cap, the CRM is a resettable sandbox, and calling real people is out of scope (no telephony, no real numbers). Supported deployments, all local:
+**Hosted:** the Relay app is deployed on Railway at **https://relay-production-1e06868b.up.railway.app** (username `relay`; the password is shared with the instructors and TAs separately and is not in the repository). It serves the Try the demo page (evaluated v3.3 agent), the resumable-enquiry page and the Staff page (novelty feature) and the call logs. Everything runs in one container: LiveKit, the Python worker, the Next.js app and a Caddy router, with a Railway volume for the case store. Call audio goes over TCP because Railway accepts no inbound UDP. Details: [README §7](../README.md#hosted-on-railway).
+
+Calling real people stays out of scope (no telephony, no real numbers). Local deployments:
 
 | What | Command | Key? |
 |---|---|---|

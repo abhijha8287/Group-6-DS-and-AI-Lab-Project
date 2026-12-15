@@ -21,13 +21,18 @@ export function readiness(env: Record<string, string | undefined>) {
   };
 }
 
+// Same-origin check for state-changing requests. Locally the origin must be a loopback address. A hosted Relay sets
+// RELAY_PUBLIC_ORIGIN=true with an https RELAY_APP_ORIGIN (its public domain); behind the host's proxy the public host
+// may arrive as X-Forwarded-Host. Not authentication: the hosted site also needs Basic auth (proxy.ts).
 export function allowedOrigin(request: Request, env: Record<string, string | undefined>): boolean {
   const origin = env.RELAY_APP_ORIGIN ?? 'http://127.0.0.1:3000';
   try {
     const url = new URL(origin);
+    if (url.origin !== origin || request.headers.get('origin') !== origin) return false;
+    if (env.RELAY_PUBLIC_ORIGIN === 'true' && url.protocol === 'https:')
+      return [request.headers.get('host'), request.headers.get('x-forwarded-host')].includes(url.host);
     return ['http:', 'https:'].includes(url.protocol)
       && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-      && url.origin === origin && request.headers.get('origin') === origin
       && request.headers.get('host') === url.host;
   } catch { return false; }
 }
@@ -67,7 +72,7 @@ export function parseSession(value: unknown) {
 
 // Version-2 request for the evaluated agent, version-3 for the resumable agent; anything else goes to the unchanged
 // version-1 parseSession.
-export function parseSessionRequest(value: unknown, options: { evaluated: boolean }) {
+export function parseSessionRequest(value: unknown, options: { evaluated: boolean; customCallers?: readonly string[] }) {
   const body = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
   if (body?.mode === RESUMABLE_MODE) {
     if (Object.keys(body).sort().join(',') !== 'caller,consent,mode' || body.consent !== true)
@@ -79,7 +84,7 @@ export function parseSessionRequest(value: unknown, options: { evaluated: boolea
   if (Object.keys(body).sort().join(',') !== 'business,caller,consent,mode' || body.consent !== true)
     throw new Error('Provide mode, business, caller, and consent: true.');
   if (!options.evaluated) throw new Error('The evaluated agent is off on this server. Set RELAY_EVALUATED_ENABLED=true to allow it.');
-  return evaluatedMetadata(body.business, body.caller);
+  return evaluatedMetadata(body.business, body.caller, options.customCallers);
 }
 
 export function authorizedRoom(claims: { sub?: string; video?: { roomJoin?: boolean; room?: string } }): string | null {

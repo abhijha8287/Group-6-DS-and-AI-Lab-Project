@@ -1,8 +1,8 @@
 # API reference
 
-Three local HTTP services, all loopback only. None has authentication, so do not expose any of them to a network.
+Three HTTP services. The **Relay** app is also hosted at **https://relay-production-1e06868b.up.railway.app**: there, every request needs HTTP Basic auth (username `relay`; the password is shared with the instructors and TAs separately and is not in the repository), so add `-u relay:<password>` to the `curl` examples and use the hosted origin instead of `http://127.0.0.1:3000`. The other two are local and loopback only, with no authentication, so do not expose them to a network.
 
-1. **Relay session API** (`deployment/web/app/api/session/route.ts`): the main app's endpoint. It starts and ends a LiveKit voice session.
+1. **Relay session API** (`deployment/web/app/api/session/route.ts`): the main app's endpoint. It starts and ends a LiveKit voice session. The Relay app also has the **cases API** (§1.1) for the resumable demo.
 2. **Text agent API** (`scripts/serve_text_api.py`): the no-key path for reviewers and reproducibility.
 3. **Staff page** (`scripts/serve_staff.py`): for the resumable-enquiry feature.
 
@@ -42,7 +42,33 @@ curl -s -X POST http://127.0.0.1:3000/api/session \
 # -> {"token": "<JWT>", "serverUrl": "ws://127.0.0.1:7880", "roomName": "relay-room-<uuid>"}
 ```
 
-**Scope.** In both engines the Relay agent has one tool, the read-only `lookup_knowledge`. It has **no CRM, booking, callback, handoff or telephony tools**, and its prompt forbids claiming such actions. The tool-calling CRM agent that was evaluated (harness identity, v3.1) is run by `scripts/run_m5_realtime.py` with simulated callers; it is not served over HTTP.
+Other session request shapes (same route):
+
+- **Evaluated v3.3 agent:** `{"mode": "evaluated_v3_3", "business": "solar" | "dental" | "furniture", "caller": "C01".."C12" | null, "consent": true}`.
+- **Resumable agent:** `{"mode": "resumable_v3", "caller": "C01".."C14" | null, "consent": true}`.
+
+Both need `RELAY_EVALUATED_ENABLED=true`, otherwise 400. On the hosted app, the returned `serverUrl` is `wss://relay-production-1e06868b.up.railway.app` (`LIVEKIT_PUBLIC_URL`).
+
+### 1.1 Cases API (resumable demo, `deployment/web/app/api/cases/route.ts`)
+
+It reads and writes the shared case store through `deployment/relay_cases.py` (the same rules as the offline scenarios).
+
+| Method | Path / body | Success | Errors |
+|---|---|---|---|
+| `GET` | `/api/cases?view=overview` | 200 `{"store", "handoffs": [...], "cases": [...], "callbacks": [...]}` | 503 store unavailable |
+| `GET` | `/api/cases?handoff=H01` | 200 `{"handoff", "title", "contact_name", "crm_context", "case", "history"}` | 404 `unknown_handoff` |
+| `GET` | `/api/cases?contact=C13` | 200 `{"contact_id": "C13", "case": <case view> \| null}` | 404 bad contact ID |
+| `POST` | `{"action": "resolve", "handoff": "H01", "staff_id": "ST01", "text": "...", "documents": ["..."], "callback_recommended": true, "expected_version": 4}` | 200 `{"resolved": "H01"}` | 400 invalid decision; 409 `handoff_already_resolved` or `version_conflict`; 403 origin |
+| `POST` | `{"action": "reset"}` | 200 `{"reset": true}` (store recreated from the seed) | 403 origin |
+
+Example (hosted):
+
+```bash
+curl -s -u relay:<password> 'https://relay-production-1e06868b.up.railway.app/api/cases?contact=C13'
+# -> {"contact_id": "C13", "case": null}    (before Meera's first call)
+```
+
+**Scope.** In both builder engines the Relay agent has one tool, the read-only `lookup_knowledge`. It has **no CRM, booking, callback, handoff or telephony tools**, and its prompt forbids claiming such actions. The tool-calling CRM agent that was evaluated (harness identity, v3.1) is run by `scripts/run_m5_realtime.py` with simulated callers; it is not served over HTTP.
 
 ## 2. Text agent API (`scripts/serve_text_api.py`)
 

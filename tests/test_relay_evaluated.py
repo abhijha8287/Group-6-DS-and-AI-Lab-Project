@@ -372,7 +372,12 @@ class OldModesUnchanged(unittest.TestCase):
         relay_agent._FLOWS.pop(FakeRoom.name, None)
         self.assertEqual(call.flow.info["id"], FakeRoom.name)
         self.assertEqual(call.flow.info["model"], "gpt-realtime-2.1-mini")
-        self.assertEqual(agent.instructions, EvaluatedCall("dental", None).prompt)
+        # The worker runs Relay harness relay_h3: the same v3.3 render with the live clock (an unconfirmed caller
+        # gets no caller brief, so nothing is appended).
+        self.assertEqual(agent.instructions, EvaluatedCall("dental", None, now=call.sandbox.now).prompt)
+        self.assertEqual({k: call.flow.info[k] for k in ("harness", "clock", "crm", "calendar", "memory")},
+                         {"harness": "relay_h3", "clock": "live", "crm": "persistent", "calendar": "relay_demo",
+                          "memory": "previous_calls"})
         self.assertEqual([t.info.name for t in agent.tools], EvaluatedCall("dental", None).tool_names)
         self.assertEqual(attributes["relay.model"], "gpt-realtime-2.1-mini")
         self.assertEqual(attributes["relay.caller"], "unconfirmed")

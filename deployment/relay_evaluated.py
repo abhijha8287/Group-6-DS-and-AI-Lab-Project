@@ -19,6 +19,14 @@ evaluated agent: the prompt, tool schemas, sandbox and its guards come from the 
   (``RELAY_SESSIONS_DIR``, default ``recordings/relay-sessions/``, ignored by Git) from LiveKit's own
   ``on_session_end`` hook: the flow plus LiveKit's ``SessionReport`` (chat history, events, token usage).
   Recording never changes what the agent sees: tool results are the harness's own.
+* Relay harness ``relay_h2`` (the worker's choice; ``EvaluatedCall``'s defaults stay the evaluation's own setup):
+  ``now`` puts the live Asia/Kolkata time into the v3.3 prompt's {snapshot_at} and the sandbox clock instead of
+  the frozen evaluation clock; ``crm`` (a ``relay_crm.CrmStore``) starts the call from the business's persistent
+  demo CRM and merges each write back into it; ``calendar`` answers availability from the Relay demo calendar
+  (``relay_crm.install_calendar``) instead of task fixtures. The prompt template, tools and guards are unchanged.
+* Relay harness ``relay_h3`` = ``relay_h2`` plus ``memory``: for a recognised caller the harness appends one
+  context block after the v3.3 prompt (their CRM profile and their last calls, ``CrmStore.caller_brief``), and
+  when the call ends it keeps a short record of it for the next one (``relay_crm.call_record``).
 
 Old Relay modes (``cascade``/``realtime``, metadata version 1) are parsed by ``relay_runtime.validate_metadata``
 unchanged; this module only adds a version-2 shape next to them.
@@ -32,12 +40,15 @@ import json
 import os
 import re
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 try:
+    from . import relay_crm
     from .relay_runtime import MAX_METADATA_BYTES, _unique_object, validate_metadata
 except ImportError:
+    import relay_crm
     from relay_runtime import MAX_METADATA_BYTES, _unique_object, validate_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,12 +90,7 @@ def business_pack(business: str):
         raise ValueError("invalid business")
     if business not in _PACKS:
         harness()  # puts src/ on sys.path
-        if business == "solar":
-            from voice_agent.data.development import load_development
-            _PACKS[business] = load_development()[2]["short"]
-        else:
-            from voice_agent.businesses import dental, furniture
-            _PACKS[business] = (dental if business == "dental" else furniture).load_cases()[1]
+        _PACKS[business] = relay_crm.pack(business)
     return _PACKS[business]
 
 
@@ -92,15 +98,16 @@ def seed_contacts(business: str) -> dict:
     return {c["id"]: c for c in business_pack(business).seed["contacts"]}
 
 
-def harness_view(business: str, contact_id: str | None) -> dict:
+def harness_view(business: str, contact_id: str | None, contacts: dict | None = None) -> dict:
     """Trusted harness view for one Relay call, in the shape the evaluation tasks use for this business.
 
-    ``contact_id`` is the simulated phone-system result: a seed contact the phone system confirmed, or None.
-    No tool-result fixtures are set, so no forced backend failures and no fixture-listed free slots."""
+    ``contact_id`` is the simulated phone-system result: a contact the phone system confirmed, or None.
+    ``contacts`` is the CRM the call starts from (default: the seed). No tool-result fixtures are set, so no
+    forced backend failures and no fixture-listed free slots."""
     if contact_id is not None:
-        contact = seed_contacts(business).get(contact_id)
+        contact = (contacts if contacts is not None else seed_contacts(business)).get(contact_id)
         if contact is None:
-            raise ValueError("caller is not a seed contact of this business")
+            raise ValueError("caller is not a contact of this business")
     if business == "furniture":
         verified = contact_id is not None
         environment = {"identity_verified": verified, "verified_contact_id": contact_id, "confirmed_action": "none"}
@@ -139,8 +146,10 @@ def validate_evaluated_metadata(data: dict) -> dict:
     if caller is not None:
         if not isinstance(caller, str) or not CONTACT_ID.fullmatch(caller):
             raise ValueError("invalid callerContactId")
-        if caller not in seed_contacts(data["business"]):  # server-side: only a seed contact can be confirmed
-            raise ValueError("callerContactId is not a seed contact of this business")
+        # Server-side: only a contact in the business's demo CRM (seed, or a profile created on the demo page or
+        # by an earlier call) can be confirmed by the simulated phone system.
+        if caller not in relay_crm.CrmStore(data["business"]).contacts():
+            raise ValueError("callerContactId is not a contact of this business")
     return data
 
 
@@ -227,7 +236,8 @@ def write_session(flow: CallFlow, directory: Path, livekit_report: dict | None =
 class EvaluatedCall:
     """The evaluated agent's per-call state: prompt, tool schemas, sandbox, guard and the confirmation feed."""
 
-    def __init__(self, business: str, caller_contact_id: str | None, flow_info: dict | None = None):
+    def __init__(self, business: str, caller_contact_id: str | None, flow_info: dict | None = None, *,
+                 now: datetime | None = None, crm=None, calendar: bool = False, memory: bool = False):
         h = harness()
         from voice_agent.businesses import profile
         from voice_agent.data.preprocess import chunk_knowledge
@@ -235,16 +245,30 @@ class EvaluatedCall:
         from voice_agent.inference.retrieval import BM25Index
         from voice_agent.utils.common import deep_copy
 
+        from voice_agent.utils.common import iso
+
         pack = business_pack(business)
+        seed = crm.load() if crm is not None else pack.seed
+        if now is not None:
+            seed = dict(seed, snapshot_at=iso(now))
+        if seed is not pack.seed:
+            pack = replace(pack, seed=seed)  # same knowledge; only the CRM records and/or the clock differ
         self.business = business
         self.caller_contact_id = caller_contact_id
-        views = {"harness": harness_view(business, caller_contact_id)}
+        self.crm = crm
+        views = {"harness": harness_view(business, caller_contact_id, {c["id"]: c for c in seed["contacts"]})}
         chunks = chunk_knowledge(pack)
         index = BM25Index([c for c in chunks if c["kind"] == "sourced_fact"])
         # Exactly the evaluation's construction (run_m5_realtime.conversation): agent_setup, then the guard.
         self.sandbox, self.tools, self.prompt, self.greeting = h.agent_setup(pack, views, index, chunks, PROMPT_VERSION)
         if (self.sandbox.session_contact_id is not None) != (caller_contact_id is not None):
             raise RuntimeError("phone-system result did not bind the session as expected")
+        if calendar:
+            relay_crm.install_calendar(self.sandbox)
+        self.memory = bool(memory and crm is not None)
+        self.brief = crm.caller_brief(caller_contact_id) if self.memory and caller_contact_id else None
+        if self.brief:
+            self.prompt = self.prompt + "\n\n" + self.brief
         self.guard = ProvenanceGuard(canonical_ids=False, spelled_emails=False)  # v3_3 runs: both off
         biz = profile(pack.key)
         self.write_tools = biz["write_tools"] if biz else WRITE_TOOLS
@@ -255,8 +279,14 @@ class EvaluatedCall:
         self._transcribed = asyncio.Event()
         self._transcribed.set()
         self.index = index
+        harness_info = ({"harness": relay_crm.RELAY_HARNESS_MEMORY if self.memory else relay_crm.RELAY_HARNESS,
+                         "memory": "previous_calls" if self.memory else "none", "clock": "live" if now is not None else "evaluation",
+                         "crm": "persistent" if crm is not None else "fresh_seed",
+                         "calendar": "relay_demo" if calendar else "fixtures"}
+                        if (now is not None or crm is not None or calendar) else {})
         self.flow = CallFlow({"mode": EVALUATED_MODE, "business": business, "caller": caller_contact_id,
-                              "promptVersion": PROMPT_VERSION, **(flow_info or {})})
+                              "promptVersion": PROMPT_VERSION, "currentTime": seed["snapshot_at"], **harness_info,
+                              **(flow_info or {})})
 
     @property
     def tool_names(self) -> list[str]:
@@ -308,6 +338,11 @@ class EvaluatedCall:
                  "ms": round((time.perf_counter() - started) * 1000), "write": name in self.write_tools}
         if result.get("error") == GUARD_REFUSAL:
             event["blocked"] = GUARD_REFUSAL  # refused by the provenance guard before reaching the CRM
+        if self.crm is not None and event["write"] and result.get("success") is not False:
+            try:  # keep what this call wrote in the business's demo CRM (the next call starts from it)
+                self.crm.save_changes(self.seed, self.sandbox.state)
+            except Exception as exc:  # never change the agent's tool result because the demo store failed
+                event["crmSaveError"] = type(exc).__name__
         if name == "search_docs" and isinstance(args, dict) and isinstance(args.get("query"), str) and result.get("success"):
             # The same BM25 search the sandbox ran, with its scores (the agent only receives ids and texts).
             hits = self.index.search(args["query"], k=getattr(self.sandbox, "top_k", 3))
@@ -318,7 +353,13 @@ class EvaluatedCall:
 
     def end(self, reason: str) -> None:
         if not any(e["kind"] == "end" for e in self.flow.events):
-            self.flow.add("end", reason=reason, saved=self.saved_records())
+            saved = self.saved_records()
+            self.flow.add("end", reason=reason, saved=saved)
+            if getattr(self, "memory", False) and self.caller_contact_id:
+                try:  # call memory (relay_h3): what the next call from this caller is told about this one
+                    self.crm.record_call(relay_crm.call_record(self.flow.document(), saved))
+                except Exception:
+                    pass  # the demo store failing must not break ending the call
 
     def raw_schemas(self) -> list[dict]:
         """LiveKit raw function schemas: the same name/description/parameters the harness sends to Realtime."""

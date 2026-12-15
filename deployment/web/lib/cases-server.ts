@@ -27,10 +27,19 @@ export type CasesResult = { ok: true; data: Record<string, unknown> } | { ok: fa
 
 /** Run one relay_cases.py command (fixed argument list, no shell). Body, if any, goes to stdin as JSON. */
 export function runCases(args: string[], body?: unknown, env = process.env, cwd = process.cwd()): Promise<CasesResult> {
+  return runScript('deployment/relay_cases.py', args, body, env, cwd);
+}
+
+/** Run one relay_crm.py command: the evaluated mode's persistent demo CRM (RELAY_CRM_DIR, else data/crm/). */
+export function runCrm(args: string[], body?: unknown, env = process.env, cwd = process.cwd()): Promise<CasesResult> {
+  return runScript('deployment/relay_crm.py', args, body, env, cwd);
+}
+
+function runScript(relative: string, args: string[], body: unknown, env: NodeJS.ProcessEnv, cwd: string): Promise<CasesResult> {
   const root = repoRoot(cwd);
-  const script = path.join(root, 'deployment/relay_cases.py');
+  const script = path.join(root, relative);
   const childEnv = { PATH: env.PATH ?? '', PYTHONIOENCODING: 'utf-8' } as unknown as NodeJS.ProcessEnv;
-  if (env.RELAY_CASES_DB?.trim()) childEnv.RELAY_CASES_DB = env.RELAY_CASES_DB.trim();
+  for (const key of ['RELAY_CASES_DB', 'RELAY_CRM_DIR']) if (env[key]?.trim()) childEnv[key] = env[key]!.trim();
   return new Promise(resolve => {
     const child = execFile(pythonFor(env, root), [script, ...args], { cwd: root, env: childEnv, timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT },
       (error: Error | null, stdout: string | Buffer) => {
@@ -38,7 +47,7 @@ export function runCases(args: string[], body?: unknown, env = process.env, cwd 
         try { data = JSON.parse(String(stdout)); } catch { data = null; }
         if (data && typeof data === 'object' && !Array.isArray(data)) {
           const record = data as Record<string, unknown>;
-          if (typeof record.error === 'string') return resolve({ ok: false, error: record.error, status: record.error === 'unknown_handoff' ? 404 : 409 });
+          if (typeof record.error === 'string') return resolve({ ok: false, error: record.error, status: ['unknown_handoff', 'unknown_business'].includes(record.error) ? 404 : 409 });
           if (!error) return resolve({ ok: true, data: record });
         }
         resolve({ ok: false, error: 'case_store_unavailable', status: 503 });

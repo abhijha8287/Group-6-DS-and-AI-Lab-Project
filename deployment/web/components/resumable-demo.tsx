@@ -9,22 +9,15 @@ import { addBrowserFlow, BROWSER_FLOWS_KEY, browserDocument, mergeFlowEvent, par
 import { NEW_CALLER, parseCaseSnapshot, parseCaseView, RESUMABLE_BUSINESS, RESUMABLE_MODE, RESUMABLE_PERSONAS, resumablePersona, resumableSessionRequest, type CaseSnapshot, type CaseView } from '../lib/resumable-mode';
 import CallFlow from './call-flow';
 import CaseCard from './case-card';
+import SiteNav from './site-nav';
 
 const VoiceCall = dynamic(() => import('./voice-call'), { ssr: false, loading: () => <div className="loading-call"><LoaderCircle className="spin" /> Getting the call ready…</div> });
 type Connection = { token: string; serverUrl: string; roomName: string };
 type Readiness = { enabled?: unknown; configured?: unknown; evaluated?: unknown };
 type CallInfo = { id: string; business: string; caller: string | null; startedAt: string; mode: string };
 
-export function ResumableNav() {
-  return <header className="demo-topbar">
-    <a className="wordmark" href="/" aria-label="Relay home"><span className="brand-symbol"><AudioLines size={23} strokeWidth={2.5} /></span>relay<span className="brand-period">.</span></a>
-    <nav className="demo-nav">
-      <a className="demo-advanced" href="/resumable"><FolderOpen size={15} />Resumable enquiries</a>
-      <a className="demo-advanced" href="/staff"><UserCog size={15} />Staff</a>
-      <a className="demo-advanced" href="/sessions"><History size={15} />Call logs</a>
-      <a className="demo-advanced" href="/">Try the demo</a>
-    </nav>
-  </header>;
+export function ResumableNav({ current = '/resumable' }: { current?: string }) {
+  return <SiteNav current={current} />;
 }
 
 export default function ResumableDemo() {

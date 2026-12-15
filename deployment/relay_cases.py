@@ -91,7 +91,12 @@ def case_summary(store: CaseStore, case_id: str) -> dict:
 
 def overview(store: CaseStore) -> dict:
     contacts = seed_contacts()
-    handoffs = [{**h, "title": title(h["reason_code"]), "contact_name": contacts.get(h["contact_id"], {}).get("name")}
+    # Where each handoff came from: the call (session) whose create_handoff wrote it, or the seed file.
+    created = {}
+    for row in store._all("SELECT session_id, payload_json FROM events WHERE kind = 'handoff_created' ORDER BY id"):
+        created.setdefault(json.loads(row["payload_json"] or "{}").get("handoff_id"), row["session_id"])
+    handoffs = [{**h, "title": title(h["reason_code"]), "contact_name": contacts.get(h["contact_id"], {}).get("name"),
+                 "created_by": created.get(h["id"]) or "seed"}
                 for h in store.list_handoffs()]
     cases = [case_summary(store, row["id"]) for row in store._all("SELECT id FROM cases ORDER BY id")]
     calendar = store._all("SELECT id, case_id, contact_id, at, status, replaced_by FROM callbacks ORDER BY at, id")

@@ -1,0 +1,19 @@
+# One public port for the hosted Relay: LiveKit's signalling (/rtc) and server API (/twirp) go to LiveKit,
+# everything else to the Next.js app (which applies Basic auth itself).
+{
+	admin off
+	auto_https off
+}
+:{$PORT} {
+	# Browsers resend the site's Basic-auth login on every same-origin request, including LiveKit's /rtc websocket,
+	# and LiveKit rejects any Authorization header that is not its own Bearer token. Drop only the Basic one.
+	@livekit_basic {
+		path /rtc /rtc/* /twirp/*
+		header Authorization "Basic *"
+	}
+	request_header @livekit_basic -Authorization
+
+	@livekit path /rtc /rtc/* /twirp/*
+	reverse_proxy @livekit 127.0.0.1:7880
+	reverse_proxy 127.0.0.1:3001
+}

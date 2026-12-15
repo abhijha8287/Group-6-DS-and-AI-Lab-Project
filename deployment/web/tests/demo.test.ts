@@ -76,9 +76,11 @@ test('things to try: a few short, plain phrases per persona', () => {
     assert.ok(!all(business, false).some(phrase => /stop contacting|callback|staff member|dentist/.test(phrase)));
     assert.ok(all(business, false).some(phrase => /new enquiry|leave your name/i.test(phrase)));
   }
-  // Only the solar demo has free callback slots.
-  const callbacks = (business: DemoBusiness) => all(business, true).some(phrase => /callback/.test(phrase));
-  assert.deepEqual(EVALUATED_BUSINESSES.filter(callbacks), ['solar']);
+  // Relay harness relay_h2: the demo calendar has free slots, so returning customers can book (solar and
+  // furniture callbacks, dental appointments).
+  const books = (business: DemoBusiness) => all(business, true).some(phrase => /callback|Book an? /.test(phrase));
+  assert.deepEqual(EVALUATED_BUSINESSES.filter(books), [...EVALUATED_BUSINESSES]);
+  assert.ok(persona('dental', 'C01')?.suggestions.includes('Book an in-clinic consultation next Monday at 4 pm'));
   assert.ok(persona('solar', 'C01')?.suggestions.includes('Ask for a callback tomorrow at 11 am'));
   assert.ok(persona('dental', 'C08')?.suggestions.includes('Ask what treatment you should get'));
   assert.ok(persona('furniture', 'C07')?.suggestions.includes('Ask to return a custom-made kitchen worktop'));

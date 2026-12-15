@@ -125,6 +125,7 @@ class ResumableCall(EvaluatedCall):
         self.index = BM25Index([c for c in chunks if c["kind"] == "sourced_fact"])
         rules = [c for c in chunks if c["kind"] == "sandbox_rule"]
         self.store = relay_cases.open_store(store_path)
+        self.crm = None  # the case store above is this mode's persistence, not relay_crm
         self.sandbox = ResumableSandbox(dict(pack.seed, snapshot_at=stamp), harness_view, self.index,
                                         store=self.store, session_id=self.session_id)
         self.sandbox.top_k = 3

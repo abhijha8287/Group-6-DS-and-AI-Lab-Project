@@ -33,12 +33,23 @@ export function evaluatedEnabled(env: Record<string, string | undefined>): boole
 export function callerLabel(business: DemoBusiness, caller: string | null): string {
   if (caller === null) return 'Unconfirmed caller';
   const contact = EVALUATED_CALLERS[business].find(item => item.id === caller);
-  return contact ? `Confirmed: ${contact.name} (${contact.id})` : 'Unknown caller';
+  return contact ? `Confirmed: ${contact.name} (${contact.id})` : CONTACT_ID.test(caller) ? `Confirmed: custom caller (${caller})` : 'Unknown caller';
 }
 
-export function evaluatedMetadata(business: unknown, caller: unknown) {
+export const CONTACT_ID = /^C[0-9]{2}$/;
+
+/** A caller the static seed list doesn't know, but that may be a profile in the business's persistent demo CRM
+ * (created on the demo page, or a lead an earlier call saved). The session route asks the CRM before allowing it. */
+export function needsCrmLookup(business: unknown, caller: unknown): caller is string {
+  return isDemoBusiness(business) && typeof caller === 'string' && CONTACT_ID.test(caller)
+    && !EVALUATED_CALLERS[business].some(item => item.id === caller);
+}
+
+/** customCallers: contact IDs the server has just confirmed exist in this business's demo CRM. */
+export function evaluatedMetadata(business: unknown, caller: unknown, customCallers: readonly string[] = []) {
   if (!isDemoBusiness(business)) throw new Error('The evaluated agent is available for the solar, dental and furniture demos only.');
-  if (caller !== null && (typeof caller !== 'string' || !EVALUATED_CALLERS[business].some(item => item.id === caller)))
+  if (caller !== null && (typeof caller !== 'string' || !(EVALUATED_CALLERS[business].some(item => item.id === caller)
+    || (CONTACT_ID.test(caller) && customCallers.includes(caller)))))
     throw new Error('Choose a caller from this business’s demo contacts, or an unconfirmed caller.');
   return { version: 2, mode: EVALUATED_MODE, business, callerContactId: caller as string | null, maxDurationSeconds: 180 };
 }

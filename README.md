@@ -5,6 +5,19 @@ Instructors/TAs with access: @PulkitMangal09, @AlapeAniruddha
 
 > **Final system (team decision, 10 Dec 2026):** one **realtime speech-to-speech agent that calls tools** (OpenAI `gpt-realtime-2.1` / `gpt-realtime-2.1-mini`, [`scripts/run_m5_realtime.py`](scripts/run_m5_realtime.py)), with **prompt v3.3** (frozen 11 Dec 2026) and **caller identity managed by the phone system (harness)**. Chosen model: **`gpt-realtime-2.1`** (on 9 untouched write tasks: 8/9 full pass vs 6/9 for mini, human-reviewed grades; mini is the cheaper fallback at about a third of the cost). The cascade (speech-to-text → LLM → text-to-speech) and the multi-agent design were evaluated in M4/M5 as **alternatives** and set aside ([why](docs/overview.md#2-final-system-team-decision-10-december-2026)).
 
+### Live deployment (Railway)
+
+**https://relay-production-1e06868b.up.railway.app** · password-protected (username `relay`; the password is shared with the instructors and TAs separately and is not in the repository).
+
+| Page | What to do there |
+|---|---|
+| [`/`](https://relay-production-1e06868b.up.railway.app/) **Try the demo** | Pick a business (solar, dental, furniture) and a caller, then talk to the evaluated v3.3 agent through your microphone. You see the live transcript, what the agent saved in the demo CRM, and every tool call. |
+| [`/resumable`](https://relay-production-1e06868b.up.railway.app/resumable) **Resumable enquiries** (novelty feature) | Play Meera (C13), whose electricity bill is in her spouse's name. Call 1: confirm the details, agree to a staff review, hang up. Call 2 (after staff decide): the agent shares the decision without asking again, then books one callback at the time you confirm. |
+| [`/staff`](https://relay-production-1e06868b.up.railway.app/staff) **Staff** | The handoff queue: what the caller confirmed, the question for staff, and a form to record the decision and documents. Also the callback calendar and **Reset demo cases**. |
+| [`/sessions`](https://relay-production-1e06868b.up.railway.app/sessions) **Call logs** | Every step of each call: speech, tool calls with arguments and results, knowledge-search hits. |
+
+Calls use a paid OpenAI key on the server (up to about 40 cents a call, 3-minute limit). The businesses and customers are made up. Details and limits: [§7](#7-deployment).
+
 ### Main app: Relay voice workspace (Next.js + LiveKit)
 
 [`deployment/web`](deployment/web/README.md) is a local web app where you configure a voice assistant for a business (three fictional presets: solar, dental, furniture) and talk to it through your microphone, using a cascade or GPT Realtime engine. The Python worker [`deployment/relay_agent.py`](deployment/relay_agent.py) runs the voice model.
@@ -14,7 +27,7 @@ bash scripts/start_relay_local.sh        # LiveKit + worker + Next.js on http://
 cd deployment/web && npm ci --ignore-scripts && cp .env.example .env.local && npm run dev   # configure-only, no key
 ```
 
-Relay answers from business knowledge with a read-only lookup tool. It has no CRM, booking or handoff tools. The evaluated CRM agent is run by `scripts/run_m5_realtime.py`. `bash scripts/start_relay_local.sh` starts the whole Relay stack locally (business presets in `deployment/web/lib/business-presets.ts`).
+The **Try the demo** page runs the evaluated v3.3 CRM agent (`RELAY_EVALUATED_ENABLED=true`). The **Resumable enquiries** page runs the novelty feature's `v3_resumable` agent, which keeps cases in a shared store, and **Staff** resolves its handoffs. The **Advanced** builder keeps the original generic assistant with a read-only lookup tool. `bash scripts/start_relay_local.sh` starts the whole Relay stack locally (business presets in `deployment/web/lib/business-presets.ts`).
 
 ### Quick start for reviewers (offline, about one minute, no API key, no cost)
 
@@ -28,7 +41,7 @@ python3 scripts/staff_cases.py init && python3 scripts/serve_staff.py   # staff 
 
 ### Deployment and demo
 
-- **No public hosted demo.** The agent needs a paid OpenAI key, the CRM is a resettable sandbox, and there is no telephony. Everything runs locally: the Relay app (main app), the offline demo, the JSON API (also as a Docker image), the staff page, and the paid realtime runner with a cost cap. Details: [§7](#7-deployment), [API reference](docs/api_doc.md), [demo notes](final/demo_link.md).
+- **Hosted:** the Relay app runs on Railway at **https://relay-production-1e06868b.up.railway.app** (password-protected, see above). Everything else runs locally: the offline demo, the JSON API (also as a Docker image), the command-line staff tools, and the paid realtime evaluation runner with a cost cap. Details: [§7](#7-deployment), [API reference](docs/api_doc.md), [demo notes](final/demo_link.md).
 - **Recordings** of the evaluated calls (not in git): *pending upload*, link `RECORDINGS_LINK_PENDING`. <!-- TODO recordings link -->
 - **Demo video / screenshots:** *pending*. <!-- TODO demo video link -->
 - **Limitations:** the real agent needs an OpenAI API key with credit, and costs about $0.07 (mini) to $0.15 (full) per simulated call (M5 v2 averages). The voice code needs Python 3.12. No GPU is needed.
@@ -45,7 +58,7 @@ The research question: **is a team of specialist agents (multi-agent) worth its 
 
 - **Final agent:** OpenAI Realtime speech-to-speech with tool calls. Compared alternatives, still runnable: cascaded voice (speech-to-text → agent → text-to-speech over a local LiveKit server) and a text single or multi-agent (coordinator + knowledge, qualification and CRM-planner specialists), swappable with one flag.
 - **Harness-managed identity (prompt v3, v3.1):** the phone system confirms the caller before the call. The agent has no `verify_identity` tool, and its write tools take no `contact_id`, so it cannot act on another person's record by hearing a different ID. v3.1 also fixes the prompt (frozen rules that said "verify" are rewritten at render time; escalation procedure; state the policy fact; spell the email back; one write per "yes"; honest failure reports) and comes with judge prompt j2. v3.2 (smaller-model tool set) and **v3.3** (rules as if-then steps, short example dialogues) followed; v3.3 was frozen on 11 Dec 2026 and is the final prompt. The older versions m3, v2, v3, v3.1 and v3.2 are unchanged, so earlier results can be reproduced.
-- **Novelty feature: resumable enquiries with human handoff.** A SQLite case store keeps confirmed facts, handoffs and callbacks across calls. Staff resolve handoffs in a CLI or on a local page, and the caller resumes in a later call without being asked again. Callback writes need a time-bound readback confirmation. 12 multi-call scenarios (R01–R12); the offline oracle passes 12/12 and every negative control is blocked ([pack](milestones/M6_deployment/resumable/README.md)). Not yet run with a live model.
+- **Novelty feature: resumable enquiries with human handoff.** A SQLite case store keeps confirmed facts, handoffs and callbacks across calls. Staff resolve handoffs in a CLI or on a local page, and the caller resumes in a later call without being asked again. Callback writes need a time-bound readback confirmation. 12 multi-call scenarios (R01–R12); the offline oracle passes 12/12 and every negative control is blocked ([pack](milestones/M6_deployment/resumable/README.md)). It can be tried by voice on the deployed app ([`/resumable`](https://relay-production-1e06868b.up.railway.app/resumable) and [`/staff`](https://relay-production-1e06868b.up.railway.app/staff)); the scenario pack itself has not been run with a live model.
 - A CRM safety layer: a verified session identity, explicit caller confirmation before every write, refusal of IDs nobody said, held-back "done" claims without a successful tool result, atomic failure.
 - A deterministic outbound-call gate (consent, allowlist, opt-out, calling hours, 24-hour gap, retry limit, duplicate events).
 - A reproducible evaluation harness: simulated callers, exact CRM end-state scoring, an LLM judge with strict validation, cost ledger with per-batch approvals.
@@ -223,6 +236,36 @@ Not applicable: no model is trained or fine-tuned, so there are no checkpoints. 
 
 ## 7. Deployment
 
+### Hosted on Railway
+
+**https://relay-production-1e06868b.up.railway.app** (username `relay`; the password is shared with the instructors and TAs separately and is not in the repository). One Railway service, built from [`deployment/Dockerfile.relay`](deployment/Dockerfile.relay), runs four processes in one container ([`deployment/start_relay_hosted.sh`](deployment/start_relay_hosted.sh)):
+
+```mermaid
+flowchart LR
+    B["Browser<br/>(microphone)"] -->|"HTTPS :443<br/>Basic auth"| C["Caddy<br/>(public port)"]
+    C -->|"/rtc, /twirp"| L["LiveKit server<br/>:7880"]
+    C -->|"everything else"| N["Next.js app<br/>:3001"]
+    B -.->|"call audio: ICE over TCP<br/>Railway TCP proxy → :7881"| L
+    W["Python worker<br/>relay_agent.py"] -->|"ws://127.0.0.1:7880"| L
+    W -->|"Realtime API"| O["OpenAI<br/>gpt-realtime-2.1"]
+    W --> V[("Volume /data<br/>cases.sqlite, call logs")]
+    N -->|"Staff page, via relay_cases.py"| V
+```
+
+| Item | Value |
+|---|---|
+| Public URL | https://relay-production-1e06868b.up.railway.app (HTTPS, Railway domain) |
+| Login | The browser asks once (HTTP Basic auth); a correct login sets a secure HttpOnly cookie for 7 days that covers every page and API route ([`deployment/web/proxy.ts`](deployment/web/proxy.ts)). The router drops the login header on LiveKit's `/rtc` path, where LiveKit uses its own call token. `RELAY_REQUIRE_AUTH=true` refuses all requests if no password is set |
+| Pages | `/` Try the demo · `/resumable` · `/staff` · `/sessions` · `/builder` |
+| API | `GET/POST/DELETE /api/session`, `GET/POST /api/cases` ([reference](docs/api_doc.md)) |
+| Call audio | Self-hosted LiveKit in the same container. Railway accepts no inbound UDP, so audio uses ICE over TCP through a Railway TCP proxy. This can add some delay or stutter compared with a local run |
+| Storage | Railway volume at `/data`: the resumable case store `cases.sqlite` and saved call logs. Kept across restarts and redeploys |
+| Secrets | Railway service variables only (`OPENAI_API_KEY`, LiveKit key and secret, Basic auth password); none in the repository or the image |
+| Cost | Each call is a paid OpenAI Realtime call (up to about 40 cents, 3-minute limit); anyone with the password can start calls |
+| Deploy again | `railway up -s relay` from the repository root (`.railwayignore` keeps recordings, experiments and local environments out of the upload) |
+
+### Local
+
 | Method | Command | Access | Limits |
 |---|---|---|---|
 | **Relay app (main app)** | `bash scripts/start_relay_local.sh` (or `npm run dev` in `deployment/web` to configure only) | `http://127.0.0.1:3000`; API `GET/POST/DELETE /api/session` ([reference](docs/api_doc.md#1-relay-session-api-main-app-deploymentweb)); LiveKit on `127.0.0.1:7880` | Loopback origin only, no authentication; 3-minute call limit (not a spending cap); browser-only drafts; read-only knowledge tool, no CRM tools; OpenAI charges for calls |
@@ -233,7 +276,7 @@ Not applicable: no model is trained or fine-tuned, so there are no checkpoints. 
 | Realtime agent | `.venv-voice/bin/python scripts/run_m5_realtime.py --prompt-version v3_3 ...` | none (simulated caller, no server) | Paid; refuses without `--approval` and `--group-cap`; one request in flight across the ledger |
 | Cascade voice | local LiveKit + `serve_voice.py` | `http://127.0.0.1:8765` | Loopback only, development credentials, one room at a time, no telephony |
 
-There is **no public hosted demo**: the agent needs a paid key, the CRM is a resettable in-memory sandbox, and real calling is out of scope (no telephony, no real numbers). The image does not contain `.env` or any secret (`.dockerignore`).
+Only the Relay app is hosted. The evaluation runner, the JSON API and the command-line staff tools stay local. Real phone calls are out of scope (no telephony, no real numbers). Neither image contains `.env` or any secret (`.dockerignore`, `.railwayignore`).
 
 ## 8. Reproducing the results
 

@@ -158,7 +158,7 @@ Per-call results: [technical_doc §5.2](../docs/technical_doc.md#52-results). Th
 - 12 multi-call scenarios, including the assignment's example of a bill in the spouse's name: staff decide between calls, and the caller resumes and books a callback without being asked again.
 - The offline oracle passes 12/12.
 - Five negative controls (missing readback, wrong time, double booking, reschedule without an availability check, unverified case read) are all blocked and flagged.
-- Not yet run with a live model.
+- The scenario pack has not been run with a live model. The feature can be tried by voice on the hosted app.
 
 **Error analysis.** The dominant pattern in text is *safe but incomplete*: the identity and confirmation gates hold, then the agent misses a required statement or a final step. Examples, with traces in [M5 §7.1](../milestones/Milestone-5/Milestone-5.md):
 
@@ -189,7 +189,7 @@ Covered in the [README](../README.md), [docs/](../docs/overview.md), the [M6 che
 - a troubleshooting guide;
 - `scripts/reproduce.sh`, which runs all 19 offline steps in about 10 s (all PASS on 10 Dec).
 
-There is no public hosted demo: the agent needs a paid key, the CRM is a sandbox, and there is no telephony.
+The Relay app is hosted on Railway at https://relay-production-1e06868b.up.railway.app (password-protected; the login is shared with the instructors and TAs). It serves the evaluated v3.3 agent, the resumable-enquiry demo with its Staff page, and per-call logs. One container runs LiveKit, the worker, the web app and a router; a volume keeps the case store. Railway accepts no inbound UDP, so call audio goes over TCP. Telephony stays out of scope.
 
 Reproducibility:
 

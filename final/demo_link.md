@@ -1,10 +1,10 @@
 # Demo
 
-There is no public hosted demo: the agent needs a paid key, the CRM is an in-memory sandbox, and real calls are out of scope. Everything below runs locally; see the [README](../README.md) and the [user guide](../docs/user_guide.md).
+**Hosted demo: https://relay-production-1e06868b.up.railway.app** (username `relay`; the password is shared with the instructors and TAs separately and is not in the repository). Pages: `/` Try the demo, `/resumable` (novelty feature), `/staff`, `/sessions` (call logs). Step-by-step: [user guide](../docs/user_guide.md). Everything below also runs locally.
 
 | Demo | Command | Key needed? |
 |---|---|---|
-| **Relay voice workspace (main app):** configure a business assistant and talk to it by microphone | `bash scripts/start_relay_local.sh` → `http://127.0.0.1:3000` ([setup](../deployment/web/README.md)). The script is in commit `9f44a9a` on branch `srijan-m5`, not yet merged | Yes for calls (paid); no for configuring only |
+| **Relay voice workspace (main app):** talk to a business assistant by microphone; resumable enquiries and staff page | `bash scripts/start_relay_local.sh` → `http://127.0.0.1:3000` ([setup](../deployment/web/README.md)) | Yes for calls (paid); no for configuring only |
 | One full conversation with CRM changes and score | `python3 scripts/demo_offline.py --task IN05` | No |
 | Local JSON API (try it with curl) | `python3 scripts/serve_text_api.py` → `http://127.0.0.1:8080` | No (oracle agent) |
 | Same, in Docker | `docker build -t group6-voice-agent . && docker run --rm -p 127.0.0.1:8080:8080 group6-voice-agent` | No |
