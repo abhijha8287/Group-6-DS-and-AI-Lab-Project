@@ -44,6 +44,8 @@ Alternatives we compared and set aside:
 
 The text single agent (`single_v2`/`single_v3`) is still in the repository. It runs the offline demo, the local JSON API and all the text evaluations, and it uses the same tools, CRM validation layer and outbound gate as the realtime agent.
 
+**Post-deadline evaluation, 13 December 2026.** Sarwar Karim Akhand's [offline BM25 study](../milestones/M6_deployment/retrieval_reliability/report.md) compares the fact-only retrieval path with the standalone M5 index on four fact-labelled queries per pack. It measures ranked evidence for fixed queries.
+
 ## 3. Final architecture
 
 ```mermaid

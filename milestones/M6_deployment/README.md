@@ -91,9 +91,13 @@ The main guide is the repository [README](../../README.md). This page maps the c
 |---|---|
 | `scripts/reproduce.sh`, 10 Dec, macOS arm64, Python 3.15.2 | 19/19 PASS; 409 tests, OK (20 skipped without the voice packages) |
 | Same with `.venv-voice` (Python 3.12.11) | 19/19 PASS; 409 tests, OK (0 skipped) |
-| Abhishek's clean clone, 6 Dec (branch `abhishek-m6`) | 285 tests OK; demo, API and oracle matched ([log](evidence/clean_setup.log)) |
+| Abhishek's clean clone, 6 Dec (branch `abhishek-m6`) | 285 discovered, 278 passed and 7 skipped on macOS arm64 with Python 3.15.2. Demo, API and oracle matched ([log](evidence/clean_setup.log)) |
 | Docker image (`python:3.12-slim`), 6 Dec | Tests pass; demo passes; API reachable on `127.0.0.1:8080`. Not rebuilt after the M6 identity and resumable changes |
 | Real LLM through the API | Not re-run for M6. The realtime v3 pilot (paid, 10 Dec) is recorded under `experiments/runs/m5_realtime_*_v3*` |
+
+## Post-deadline retrieval follow-up — 13 December 2026
+
+Sarwar Karim Akhand completed the AI-assisted [offline retrieval reliability study](retrieval_reliability/report.md) after the original M6 deadline. It replays BM25 on four fact-labelled questions per pack, compares 25 parameter settings, and reports separate negation diagnostics. It records machine-readable rankings and two byte-identical runs. [Reproduction and verification history](../../REPRODUCIBILITY.md).
 
 ## Hosting decision
 

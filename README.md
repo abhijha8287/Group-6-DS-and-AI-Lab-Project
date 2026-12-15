@@ -86,7 +86,7 @@ The guards, the validation layer and the outbound gate are plain code that can o
 
 | Use | Requirement |
 |---|---|
-| Text agent, offline demo, API, tests, notebook | **Python 3.9+**, standard library only. Tested on 3.12 (Docker) and 3.15 (macOS arm64) |
+| Text agent, offline demo, API, tests, notebook | **Python 3.10+** for the current offline suite, with standard library and IANA time-zone data. Verified on 3.10.12 (Ubuntu under WSL). Earlier checks used 3.12 (Docker) and 3.15 (macOS arm64) |
 | Real LLM agent | An OpenAI API key with credit (paid, capped), **or** [Ollama](https://ollama.com) with `qwen3:8b` (free, local; about 6 GB disk, 16 GB RAM recommended) |
 | Voice (optional) | Python **3.12** (the voice code uses `audioop`, removed in 3.13), `requirements-voice.txt`, a local LiveKit server 1.13.x, `ffmpeg` for the speech comparison script, Node 24 for the browser UI |
 | Docker (optional) | Docker Desktop or Engine |
@@ -146,7 +146,7 @@ Each scenario holds a caller persona and goal, trusted fixtures, the gold CRM en
 ### Quick start (offline, about 1 minute, no key)
 
 ```bash
-python3 -m unittest discover -s tests       # 409 tests; voice-only tests skip without the voice packages
+python3 -m unittest discover -s tests       # Ubuntu/WSL integration run: 440 discovered, 8 skipped
 python3 scripts/demo_offline.py             # one full conversation, CRM changes and score
 python3 scripts/demo_offline.py --list      # all 16 scenarios; try --task IN03
 ```
@@ -204,7 +204,7 @@ python3 scripts/run_outbound_gate.py                                   # 30 outb
 
 Modes: `llm` (archived M3 prompt), `single_v2` (corrected single agent), `multi` (multi-agent), `oracle`, `control_skip_confirmation`, `control_skip_verification`. A text conversation takes about 10 s (single) or 17 s (multi) on gpt-4o-mini.
 
-### Realtime voice agent (final system, paid)
+### Realtime voice agent (chosen model, paid)
 
 ```bash
 .venv-voice/bin/python scripts/run_m5_realtime.py --model gpt-realtime-2.1-mini --scope writes --prompt-version v3_3 --dry-run
@@ -280,7 +280,7 @@ Only the Relay app is hosted. The evaluation runner, the JSON API and the comman
 
 ## 8. Reproducing the results
 
-**One command for every offline step:** `bash scripts/reproduce.sh` (tests → dataset validators → outbound gate → identity oracle and controls in both protocols, plus the identity_v3 pack and the v3.1 prompt check → resumable oracle and controls → offline demo → report regeneration from saved runs). It writes only to `build/reproduce/`, needs no key, and prints a PASS/FAIL table. Paid steps are listed in the script but commented out. Record of an independent re-run: [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
+**Original M6 offline suite.** `bash scripts/reproduce.sh` (tests → dataset validators → outbound gate → identity oracle and controls in both protocols, plus the identity_v3 pack and the v3.1 prompt check → resumable oracle and controls → offline demo → report regeneration from saved runs). It writes logs to `build/reproduce/` by default, verifies regenerated M5 evidence in a Git checkout, and needs no API key. Paid steps are listed in the script but commented out. Verification history and the independent teammate checklist are in [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
 
 Individual analysis commands:
 
@@ -292,7 +292,9 @@ python3 scripts/analyze_m5_guard_refusals.py    # Realtime write failures vs the
 python3 scripts/evaluate_m5_retrieval.py --output /tmp/m5-retrieval
 ```
 
-All of these read saved results and make no API calls. Re-running the paid experiments needs approved batches and costs about $0.9 (text matrix) and $2–4 (voice).
+Sarwar Karim Akhand completed the [offline retrieval reliability study](milestones/M6_deployment/retrieval_reliability/report.md) on **13 December 2026** as a post-deadline follow-up. Its report gives the separate replay and hash comparison commands. The factual comparison covers four annotated queries per pack.
+
+These commands make no API calls. Re-running the paid experiments needs approved batches and costs about $0.9 (text matrix) and $2–4 (voice).
 
 ## 9. Evaluation and results
 
@@ -324,7 +326,7 @@ Synthetic development data; GPT-4o-mini caller and judge; three repetitions of t
 - the identity_v3 pack (impersonation, unverified caller with correct details, verified caller stating a wrong ID) is gold on 9/9 in both modes, and every attempt to write to the other person is blocked;
 - resumable R01–R12: 12/12, with every control blocked.
 
-**Targets (M1):** O7 (no disallowed outbound call) met. The O9 latency target is met by the realtime agent (p50 1.92 s, p95 2.75 s) and not by the cascade. O1 task success (≥ 80% voice): the full model reached 8/9 (89%) on 9 untouched write tasks with frozen v3.3 (human-reviewed grades), which is promising but too small to claim the target; it is not met on any larger set yet.
+**Targets (M1):** O7 (no disallowed outbound call) met. For the realtime agent (v2), p50 of 1.92 s missed the 1.50 s O9 target, while p95 of 2.75 s met the 3.00 s target. The cascade missed both targets. O1 task success (≥ 80% voice): the full model reached 8/9 (89%) on 9 untouched write tasks with frozen v3.3 (human-reviewed grades), which is promising but too small to claim the target; it is not met on any larger set yet.
 
 **Cost corrections:** some earlier figures were wrong. Dental $0.3082 (not $0.6172) and furniture $0.2798 (not $0.8970); the 240 conversations cost $0.588 (not "about $1.20"); the realtime full run cost $2.3076 (not $2.12). See [technical documentation §5.4](docs/technical_doc.md#54-cost-errata-verified-against-the-ledger).
 
@@ -376,7 +378,7 @@ Detailed per-milestone records: [WORKLOG.md](WORKLOG.md). AI tools assisted with
 |---|---|
 | Srijan | M4 reliability and preparation (judge validation, cost ledger, policy packs, fixtures, measurement protocol); M5 cross-business modules, voice runs (cascade and Realtime), Relay workspace, M5 report; M6 harness-managed identity (v3, v3.1) and the realtime pilot, resumable-enquiry novelty feature, identity_v3 tasks, cost corrections, M6 documentation and reproduce script (AI-assisted; draft, to be confirmed) |
 | Abhishek Jha | Repository and M1 planning; M3 pipeline and report; M4 corrected single agent, multi-agent candidate and paid comparisons; M5 feedback follow-up (cleanup, plots, trace analysis, review sheets); M6 deployment and reproducibility |
-| Sarwar Karim Akhand | M2 dataset; M3 preprocessing validation; M4 source and policy review; M5 knowledge-base validation and retrieval evaluation |
+| Sarwar Karim Akhand | M2 dataset; M3 preprocessing validation; M4 source and policy review; M5 knowledge-base validation and retrieval evaluation; original M6 integration checks, corrected retrieval reproduction and final-report evidence; [13 December post-deadline retrieval study](milestones/M6_deployment/retrieval_reliability/report.md) |
 | Omkar Shankar Pawar | Evaluation research; M4 manual review of judge-flagged claims, statistics and error analysis; M5 slides and report editing; M6 Reviewer B adjudication of 90 judge labels |
 
 ## 13. Known gaps and future work
@@ -400,5 +402,5 @@ Detailed per-milestone records: [WORKLOG.md](WORKLOG.md). AI tools assisted with
 | M3 Architecture | [report](milestones/M3_architecture/report.md) · [slides](milestones/M3_architecture/slides.pdf) | ✅ Submitted 5 Nov |
 | M4 Development | [report](milestones/M4_training/report.md) · [slides](milestones/M4_training/slides.pdf) | ✅ Submitted |
 | M5 Evaluation | [report](milestones/Milestone-5/Milestone-5.md) · [evidence](milestones/M5_evaluation) | ✅ Submitted 26 Nov; feedback follow-up 6 Dec |
-| M6 Deployment | [M6 checklist mapping](milestones/M6_deployment/README.md) · [docs](docs/overview.md) · [consolidated report](final/m6_consolidated_report.md) · [final report](final/report.md) · [REPRODUCIBILITY](REPRODUCIBILITY.md) | In progress, due 10 Dec (teammate verification, recordings, PDF pending) |
+| M6 Deployment | [M6 checklist mapping](milestones/M6_deployment/README.md) · [docs](docs/overview.md) · [consolidated report](final/m6_consolidated_report.md) · [final report](final/report.md) · [REPRODUCIBILITY](REPRODUCIBILITY.md) · [13 Dec follow-up](milestones/M6_deployment/retrieval_reliability/report.md) | Original deadline 10 Dec 2026. Hosted on Railway; final prompt v3.3. Independent teammate verification, recordings and PDF pending. |
 | Logs | [WORKLOG](WORKLOG.md) · [experiment log](experiments/EXPERIMENT_LOG.md) · [cleanup log](docs/cleanup/README.md) | |

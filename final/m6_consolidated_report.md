@@ -31,7 +31,7 @@ How we got there:
 
 ## 2. Setup (recap)
 
-- **Python.** The text pipeline, demo, API, staff tools, tests and `scripts/reproduce.sh` need Python 3.9+ and the standard library only. The realtime and cascade voice code needs Python 3.12 and the pinned `requirements-voice.txt`.
+- **Python.** The text pipeline, demo, API, staff tools, tests and `scripts/reproduce.sh` use Python 3.10+ for the current offline suite, with standard library and IANA time-zone data. The realtime and cascade voice code needs Python 3.12 and the pinned `requirements-voice.txt`.
 - **Hardware.** Any laptop; no GPU.
 - **Secrets.** In `.env` (git-ignored; template `.env.example`). Only `OPENAI_API_KEY` is needed, and only for paid runs.
 - **Cost guard.** Every paid request must fit inside an approved, capped batch in the cost ledger. Realtime runs refuse to start without `--approval` and `--group-cap`.
@@ -69,7 +69,7 @@ There is no trained model. The agent is a hosted LLM plus a versioned prompt, to
 |---|---|---|
 | m3, v2 | Agent-managed (`verify_identity`, `contact_id`) | Archived. Unchanged so earlier results can be reproduced |
 | v3 | Harness-managed: the phone system confirms the caller before the call; no `verify_identity`; writes take no `contact_id` | Removes spoken IDs from the write path |
-| **v3.1** | Harness-managed | v3 plus a prompt fix: rules that said "verify" are rewritten at render time; escalation procedure; state the policy fact; spell the email back; one write per "yes"; honest failure reports. Judge prompt j2 |
+| **v3.1** | Harness-managed | v3 plus a prompt fix: rules that said "verify" are rewritten at render time; escalation procedure; state the policy fact; spell the email back; one write per "yes"; honest failure reports. The initial evaluation used judge j2; the reported v3.1 pilot results use j3 |
 | v3.2 | Harness-managed | v3.1 for smaller models: a verified session has no new-lead tools |
 | **v3.3**, final | Harness-managed | v3.2 with if-then rules and short example dialogues; frozen 11 Dec 2026 after tuning on nine development tasks |
 | v3_resumable | Harness-managed | Adds the case tools of the novelty feature |
@@ -132,7 +132,7 @@ To "retrain", add a new prompt version, export its config, run `scripts/reproduc
 | Resumable R01–R12, offline oracle | 12/12 | 12/12 | All 5 negative controls blocked and flagged; no live-model run yet |
 | identity_v3 pack, offline oracle | 9/9 in both protocols | | Every write attempt on the other person blocked |
 
-**Targets.** O7 met. O9 latency met by the realtime agent, not by the cascade. O1 task success: the full model reached 8/9 on 9 untouched write tasks with frozen v3.3 (human-reviewed), promising but too small to claim the target.
+**Targets.** O7 met. For the realtime agent (v2), p50 of 1.92 s missed the 1.50 s O9 target, while p95 of 2.75 s met the 3.00 s target. The cascade missed both targets. O1 task success: the full model reached 8/9 on 9 untouched write tasks with frozen v3.3 (human-reviewed), promising but too small to claim the target.
 
 **Cost corrections** (from the ledger, with an errata note instead of edits to old reports):
 
@@ -157,9 +157,9 @@ Full text: [technical_doc §5](../docs/technical_doc.md#5-evaluation).
 
 ## 8. Reproducibility
 
-`scripts/reproduce.sh` runs all 19 offline steps in order and writes only to `build/reproduce/`. It checks that regenerated evidence is identical to the committed files.
+`scripts/reproduce.sh` runs the 19 original M6 offline checks and saves logs under `build/reproduce/` by default. In a Git checkout it checks regenerated M5 evidence against the committed files.
 
-- Abhishek Jha verified a fresh clone on 6 December (285 tests, demo and oracle matched). That verification predates the final changes.
+- Abhishek Jha verified a fresh clone on 6 December (285 tests discovered, 278 passed and 7 skipped on macOS arm64 with Python 3.15.2. The demo and oracle matched.). That verification predates the final changes.
 - The re-run on the final branch by a teammate other than Srijan is *pending* ([REPRODUCIBILITY.md](../REPRODUCIBILITY.md)).
 
 ## 9. Still pending
@@ -170,3 +170,7 @@ Full text: [technical_doc §5](../docs/technical_doc.md#5-evaluation).
 - The final report PDF.
 - Reviewer A's human adjudication.
 - A live-model run of the resumable feature.
+
+## Post-deadline retrieval follow-up — 13 December 2026
+
+Sarwar Karim Akhand completed an AI-assisted [offline retrieval reliability study](../milestones/M6_deployment/retrieval_reliability/report.md) after the original M6 deadline. The agent's fact-only index returned the labelled fact first for all four eligible queries per pack. The large standalone index returned two of those four first. The study measures section ranking and leaves the realtime pilot and deployment conclusions as recorded. [Contribution record](../WORKLOG.md#contribution-summary-across-milestones).

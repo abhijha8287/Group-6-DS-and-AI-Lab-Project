@@ -17,7 +17,7 @@ Repository: https://github.com/abhijha8287/Group-6-DS-and-AI-Lab-Project
 
 Small businesses lose enquiries to unanswered calls, slow follow-up and details lost at handoff. We built and evaluated a voice agent for three fictional businesses (rooftop solar, dental clinic, furniture shop). It answers from the business's documents, records leads, callbacks, appointments and opt-outs in a CRM, and hands hard cases to people. Deterministic code checks every CRM write, and a code-only gate decides every outbound call. We evaluated with simulated callers, exact CRM end-state scoring and an LLM judge.
 
-On synthetic development data, a multi-agent design gave no success gain over a single agent (16/29 vs 17/30 full passes) and used 55% more model calls, so it was not adopted. A cascaded voice pipeline was too slow (median 5.53 s before the agent was heard). A realtime speech-to-speech agent met the latency target (p50 1.92 s, p95 2.75 s), but most of its write tasks failed because it had to hear and pass on a contact ID and email: only 6 of 41 identity checks succeeded. We therefore moved identity to the phone system (prompt v3). In a small pilot this turned both identity-blocked tasks from fail to pass on both realtime models. The remaining failures, caused by business rules that still asked the agent to verify identity, led to prompt v3.1, tuned further into v3.2 and v3.3 on nine development tasks. Frozen v3.3, run once on 9 write tasks it was never tuned on, reached 8/9 full passes with `gpt-realtime-2.1` and 6/9 with the mini model (grades reviewed by hand, because the automatic graders were unreliable), so the full model was chosen. We also added the course-assigned novelty feature, resumable enquiries with human handoff, which passes all 12 offline scenarios with every unsafe deviation blocked. The final system is a single realtime tool-calling agent.
+On synthetic development data, a multi-agent design gave no success gain over a single agent (16/29 vs 17/30 full passes) and used 55% more model calls, so it was not adopted. A cascaded voice pipeline was too slow (median 5.53 s before the agent was heard). A realtime speech-to-speech agent was much faster (p50 1.92 s, missing the 1.50 s O9 target; p95 2.75 s, meeting the 3.00 s target), but most of its write tasks failed because it had to hear and pass on a contact ID and email: only 6 of 41 identity checks succeeded. We therefore moved identity to the phone system (prompt v3). In a small pilot this turned both identity-blocked tasks from fail to pass on both realtime models. The remaining failures, caused by business rules that still asked the agent to verify identity, led to prompt v3.1, tuned further into v3.2 and v3.3 on nine development tasks. Frozen v3.3, run once on 9 write tasks it was never tuned on, reached 8/9 full passes with `gpt-realtime-2.1` and 6/9 with the mini model (grades reviewed by hand, because the automatic graders were unreliable), so the full model was chosen. We also added the course-assigned novelty feature, resumable enquiries with human handoff, which passes all 12 offline scenarios with every unsafe deviation blocked. The final system is a single realtime tool-calling agent.
 
 ## 1. Introduction
 
@@ -108,7 +108,7 @@ Development matrix: 180 paid episodes, Solar IN01–IN10 × 3, gpt-4o-mini calle
 | Setting | Result | Latency (wait before agent is heard) |
 |---|---|---|
 | Cascade (gpt-transcribe → text agent → gpt-4o-mini-tts over LiveKit), 41 sessions | WER 0.246; 62/132 critical fields heard correctly; replies not judged | p50 5.53 s, p95 10.81 s (O9 not met) |
-| Realtime v2, gpt-realtime-2.1, 15 write tasks | 5/13 full pass, 7/15 CRM exact, $2.3076 | p50 1.92 s, p95 2.75 s (O9 met) |
+| Realtime v2, gpt-realtime-2.1, 15 write tasks | 5/13 full pass, 7/15 CRM exact, $2.3076 | p50 1.92 s (missed O9 target of 1.50 s), p95 2.75 s (met O9 target of 3.00 s) |
 | Realtime v2, gpt-realtime-2.1-mini, 30 pilot calls | 12/26 full pass, write tasks 3/15 CRM exact | p50 2.01 s |
 
 **Why realtime writes failed: identity.**
@@ -265,7 +265,7 @@ Per-milestone records and the cross-milestone table: [WORKLOG.md](../WORKLOG.md#
 
 ### B. Acknowledgement
 
-AI assistants helped with code, tests, synthetic data and documentation, as disclosed in each milestone report; each member is responsible for checking the work recorded under their name. *Pending: each member adds their own initials and the date.*
+AI assistants helped with code, tests, synthetic data and documentation, as disclosed in each milestone report; each member is responsible for checking the work recorded under their name. The table records all four members' signatures and dates for this final report.
 
 | Name | Roll No. | Signature (initials) | Date |
 |---|---|---|---|
@@ -282,3 +282,9 @@ AI assistants helped with code, tests, synthetic data and documentation, as disc
 | Cost ledger | `experiments/cost_ledger.json` |
 | Experiment log | [`experiments/EXPERIMENT_LOG.md`](../experiments/EXPERIMENT_LOG.md); see the errata in [technical_doc §5.4](../docs/technical_doc.md#54-cost-errata-verified-against-the-ledger) |
 | Recordings of the simulated calls | *pending upload* <!-- TODO recordings link --> |
+
+## Post-deadline follow-up — 13 December 2026
+
+Sarwar Karim Akhand completed the AI-assisted [offline retrieval reliability study](../milestones/M6_deployment/retrieval_reliability/report.md) after the 10 December M6 deadline. The fact-only index ranked the labelled evidence first on four of four eligible queries in each pack. The large standalone index ranked it first on two of four using the same factual labels. These are retrieval results for fixed queries. [Contribution record](../WORKLOG.md#contribution-summary-across-milestones).
+
+The v3.1 figures recorded in Section 5 resolve the pilot status in the original draft. The 10 December decision selected `gpt-realtime-2.1` (8/9 full passes) with mini as fallback (6/9). All four final-report acknowledgement entries above carry signatures and dates. The final PDF and independent teammate reproduction record remain pending. [Reproducibility record](../REPRODUCIBILITY.md).
